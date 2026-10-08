@@ -1,5 +1,17 @@
 # Registro delle versioni
 
+## 2.4a1 – anteprima (fase 1 di 3 della nuova interfaccia)
+
+Calcoli invariati: `validazione_ispra.py`, `analisi_estremi.py` ed `era5.py` identici alla 2.3.
+
+- Nuova finestra con percorso a passi a sinistra (Dati, Validazione, Soglia, Estremi, Scarica ERA5), ciascuno con il suo stato; Soglia ed Estremi si attivano dopo la validazione.
+- A vista solo gli input essenziali; le soglie di dettaglio sono in finestre **Impostazioni avanzate...** per passo, con il numero di valori modificati rispetto ai predefiniti e il pulsante *Ripristina predefiniti*.
+- Colonne dei file proposte leggendo l'intestazione (anche i nomi grezzi di ERA5); la proposta è scritta nel registro e si corregge con *Colonne...*.
+- Riquadri di esito: sintesi della validazione, soglia suggerita, risultato degli estremi con intervallo, sensibilità alla calibrazione, metodo, avvisi e tabella dei livelli di ritorno.
+- Tema in stile Windows 11 (sv-ttk); numeri con la virgola decimale nell'interfaccia.
+- Nessun campo rimosso: le configurazioni salvate con la 2.3 si caricano. Nuovo `collaudo_gui.py`.
+- Ancora da fare: descrizioni al passaggio del mouse, ⓘ/F1 e guida interna (fase 2); grafici nella finestra e rifiniture (fase 3). La guida d'uso descrive ancora la disposizione della 2.3.
+
 ## 2.3 – 8 ottobre 2026
 
 Applicazione per Windows che non richiede Python, con download ERA5 integrato. Validazione e analisi invariate (`validazione_ispra.py` e `analisi_estremi.py` identici alla 2.1).

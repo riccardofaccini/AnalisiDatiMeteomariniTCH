@@ -29,12 +29,13 @@ import matplotlib
 import matplotlib.pyplot as plt
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
+from tkinter import font as tkfont
 
 import validazione_ispra as vi
 import analisi_estremi as ae
 import era5
 
-VERSIONE = "2.3"
+VERSIONE = "2.4a1"   # anteprima: interfaccia nuova, fase 1 di 3
 
 
 # ---------------------------------------------------------------------------
@@ -220,227 +221,744 @@ def figura_analisi(res, tcol, hcol, par):
 
 
 # ---------------------------------------------------------------------------
+# aspetto
+# ---------------------------------------------------------------------------
+
+try:
+    import sv_ttk                       # tema Windows 11 (facoltativo)
+except Exception:
+    sv_ttk = None
+
+CARATTERE = 'Segoe UI' if os.name == 'nt' else 'Inter'
+COLORE = {'accento': '#005fb8', 'grigio': '#5f6b7a', 'verde': '#0f7b0f', 'giallo': '#9d5d00',
+          'neutro': '#8a8a8a', 'avviso_sf': '#fff4ce', 'avviso_tx': '#5c3c00',
+          'errore_sf': '#fde7e9', 'errore_tx': '#8a1b26'}
+SEGNI = {'fatto': ('✓', COLORE['verde']), 'avviso': ('!', COLORE['giallo']),
+         'errore': ('×', '#c42b1c'), 'da fare': ('○', COLORE['neutro'])}
+
+# Impostazioni di dettaglio, raggruppate per finestra e sezione:
+# (chiave, etichetta, valore predefinito). Una chiave che inizia con '?'
+# e' una casella di spunta (chiave senza '?', predefinito True/False).
+AVANZATE = {
+    'dati': ("Impostazioni avanzate - Dati e stazione", [
+        ("Frangimento", "ISPRA 3.2.2.5", [
+            ('gamma_fr', "gamma di frangimento (Hs max = gamma x fondale)", "0.55")]),
+    ]),
+    'validazione': ("Impostazioni avanzate - Validazione", [
+        ("V2  Range fisico", "ISPRA 3.2.2.5", [
+            ('hs_min', "Hs minima (m)", "0.05"), ('hs_max', "Hs massima (m)", "25.0"),
+            ('tp_min', "Tp minimo (s)", "1.0"), ('tp_max', "Tp massimo (s)", "25.0"),
+            ('tm_min', "Tm minimo (s)", "1.0"), ('tm_max', "Tm massimo (s)", "20.0")]),
+        ("V3  Boa a terra", "RON 1.1.2", [
+            ('soglia_terra', "Hs sotto cui la boa e' sospetta (m)", "0.20"),
+            ('durata_terra', "Durata minima del tratto (h)", "48"),
+            ('hs_calma', "Calma se il riferimento e' sotto (m) - vuoto = Hs attesa alla boa", "")]),
+        ("V4  Blocco", "ISPRA 3.2.2.3", [
+            ('n_blocco', "Valori uguali consecutivi", "4"),
+            ('blocco_hs_min', "Applicato solo se Hs >= (m)", "0.30")]),
+        ("V5  Spike", "RON 1.1.4 - ISPRA 3.2.2.1", [
+            ('spike_hs', "Salto minimo su Hs (m)", "1.0"), ('spike_tp', "Salto minimo su Tp (s)", "15.0"),
+            ('spike_tm', "Salto minimo su Tm (s)", "10.0"),
+            ('finestra_h', "Finestra della mediana mobile (h)", "12"),
+            ('n_sigma', "Soglia in deviazioni robuste", "3.5"),
+            ('scarto_rel', "Scarto minimo (frazione del livello locale)", "0.25")]),
+        ("V7  Doppia entrata", "RON 1.1.3", [
+            ('ripidita', "Ripidita' massima Hs/L", "0.0625"),
+            ('sett_da', "Settore di terra da (gradi N)", ""), ('sett_a', "Settore di terra a (gradi N)", "")]),
+        ("V8  Lacune", "ISPRA 3.2.2.4", [
+            ('?integra', "Integra le lacune brevi (flag 2)", True),
+            ('n_interp', "Dati mancanti interpolabili al massimo", "1")]),
+        ("V9  Riferimento", "ISPRA livello 2", [
+            ('?usa_rif', "Usa l'hindcast validato come riferimento (V3 e V9)", True),
+            ('hs_rif_min', "Mare formato se il riferimento e' sopra (m) - vuoto = 75 percentile", ""),
+            ('durata_rif', "Durata minima dell'incoerenza (h)", "6"),
+            ('toll_rif', "Tolleranza di appaiamento (min) - vuoto = meta' passo", "")]),
+        ("Copertura", "ISPRA 3.2.1", [
+            ('compl_min', "Completezza minima di un anno utilizzabile", "0.70"),
+            ('mesi_inv', "Stagione energetica (mesi) - vuoto = i 6 mesi con Hs media piu' alta", "")]),
+    ]),
+    'soglia': ("Impostazioni avanzate - Soglia e colmi", [
+        ("Limiti di plausibilita' (solo avvisi)", "", [
+            ('lam_min', "Colmi all'anno, minimo raccomandato", "2.0"),
+            ('lam_max', "Colmi all'anno, massimo raccomandato", "12.0"),
+            ('xi_min', "xi minimo atteso", "-0.30"), ('xi_max', "xi massimo atteso", "0.20"),
+            ('anni_min', "Anni minimi per estrapolare", "5")]),
+    ]),
+    'estremi': ("Impostazioni avanzate - Analisi degli estremi", [
+        ("Calibrazione dell'hindcast", "", [
+            ('q_tail', "Quantile di partenza della coda (q_tail)", "0.95"),
+            ('tolleranza', "Tolleranza di appaiamento (min) - vuoto = meta' passo", ""),
+            ('finestra_picchi', "Finestra per appaiare i colmi (h)", "12"),
+            ('u_cal', "Soglia dei colmi appaiati (m) - vuoto = 95 percentile", "")]),
+        ("Sensibilita'", "", [
+            ('q_sens', "q_tail confrontati", "0.80,0.90,0.95"),
+            ('tr_sens', "Tempi di ritorno confrontati (anni)", "50,100")]),
+        ("Incertezza", "", [
+            ('n_boot', "Ricampionamenti bootstrap", "1000"),
+            ('conf', "Livello di confidenza", "0.95"), ('seme', "Seme casuale", "42")]),
+    ]),
+    'era5': ("Impostazioni avanzate - ERA5", [
+        ("Area di download", "", [
+            ('era5_raggio', "Semi-lato del riquadro attorno al punto (gradi)", "0.5")]),
+    ]),
+}
+
+PASSI = (('dati', "1.  Dati"), ('validazione', "2.  Validazione"), ('soglia', "3.  Soglia"),
+         ('estremi', "4.  Estremi"))
+
+
+def num(x, cifre=2):
+    """Numero per l'interfaccia, con la virgola decimale."""
+    try:
+        if np.isnan(x):
+            return "-"
+    except TypeError:
+        pass
+    return f"{x:.{cifre}f}".replace('.', ',')
+
+
+def colonne_file(path):
+    """Nomi delle colonne di un file, leggendo solo l'intestazione quando possibile."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == '.csv':
+        for kw in ({'sep': ';'}, {'sep': ','}, {'sep': None, 'engine': 'python'}):
+            try:
+                df = pd.read_csv(path, nrows=5, **kw)
+                if df.shape[1] >= 2:
+                    return [str(c).strip() for c in df.columns]
+            except Exception:
+                continue
+        return []
+    return list(carica_grezzo(path).columns)
+
+
+SINONIMI = {
+    'time': ('valid_time', 'datetime', 'timestamp', 'date', 'time', 'data', 'ora'),
+    'hs': ('hm0', 'swh', 'significant_height', 'wave_height', 'hs'),
+    'tp': ('pp1d', 'peak_period', 'tp'),
+    'tm': ('mwp', 'mean_period', 'mean_wave_period', 'tm', 'tm02', 'tm01'),
+    'dir': ('mwd', 'wave_direction', 'dirm', 'direzione', 'dir'),
+}
+
+
+def riconosci_colonne(nomi):
+    """Associa i parametri ai nomi di colonna: prima per nome identico, poi per
+    nome che inizia con un sinonimo. Restituisce {parametro: colonna}."""
+    out, usate = {}, set()
+    for regola in ('uguale', 'inizia'):
+        for k, sin in SINONIMI.items():
+            if k in out:
+                continue
+            for c in nomi:
+                if c in usate:
+                    continue
+                cl = c.lower().strip()
+                if (cl in sin) if regola == 'uguale' else any(cl.startswith(s) for s in sin if len(s) >= 3):
+                    out[k] = c; usate.add(c)
+                    break
+    return out
+
+
+# ---------------------------------------------------------------------------
 # GUI
 # ---------------------------------------------------------------------------
 
 class App:
     def __init__(self, root):
         self.root = root
-        root.title(f"Validazione ISPRA e analisi degli estremi di moto ondoso - versione {VERSIONE}")
-        root.geometry("1000x860")
+        root.title(f"Analisi Meteomarina {VERSIONE} - validazione ISPRA e analisi degli estremi")
+        root.geometry("1240x860")
+        try:
+            root.minsize(1060, 720)
+        except Exception:
+            pass
         self.esito = self.esito_h = None
-        self.w, self.chk = {}, {}
+        self.w, self.chk, self.predef = {}, {}, {}
         self._stop_era5, self._coda_era5 = None, None
+        self.finestre, self.badge, self.pagine, self.btn_passo, self.stato_passo = {}, {}, {}, {}, {}
+        self._stile()
 
-        nb = ttk.Notebook(root); nb.pack(fill='x', padx=10, pady=(10, 4))
-        tabs = [ttk.Frame(nb) for _ in range(4)]
-        for t, nome in zip(tabs, (' 1. Dati e stazione ', ' 2. Validazione ISPRA/RON ',
-                                   ' 3. Analisi degli estremi ', ' 4. Download ERA5 ')):
-            nb.add(t, text=nome)
-        self._tab_dati(tabs[0]); self._tab_validazione(tabs[1])
-        self._tab_analisi(tabs[2]); self._tab_era5(tabs[3])
+        self._intestazione()
+        corpo = ttk.Frame(root); corpo.pack(fill='both', expand=True)
+        self._barra_passi(corpo)
+        ttk.Separator(corpo, orient='vertical').pack(side='left', fill='y')
+        destra = ttk.Frame(corpo); destra.pack(side='left', fill='both', expand=True)
+        self.area = ttk.Frame(destra, padding=(22, 14)); self.area.pack(fill='both', expand=True)
 
-        fb = tk.Frame(root); fb.pack(pady=4)
-        tk.Button(fb, text="Carica config", command=self.carica_config).pack(side='left', padx=3)
-        tk.Button(fb, text="Salva config", command=self.salva_config).pack(side='left', padx=3)
-        tk.Button(fb, text="1. VALIDA DATI", bg='#ef6c00', fg='white', font=('Segoe UI', 9, 'bold'),
-                  padx=10, pady=6, command=self.esegui_validazione).pack(side='left', padx=8)
-        self.btn_diag = tk.Button(fb, text="2. DIAGNOSTICA SOGLIA", bg='#6a1b9a', fg='white',
-                                  font=('Segoe UI', 9, 'bold'), padx=10, pady=6, state='disabled',
-                                  command=self.esegui_diagnostica)
-        self.btn_diag.pack(side='left', padx=4)
-        self.btn_an = tk.Button(fb, text="3. ANALISI ESTREMI", bg='#1b5e20', fg='white',
-                                font=('Segoe UI', 9, 'bold'), padx=10, pady=6, state='disabled',
-                                command=self.esegui_analisi)
-        self.btn_an.pack(side='left', padx=4)
-        tk.Button(fb, text="Script ERA5", bg='#0d47a1', fg='white', font=('Segoe UI', 9, 'bold'),
-                  padx=10, pady=6, command=self.genera_script_era5).pack(side='left', padx=8)
+        for chiave, costruttore in (('dati', self._pagina_dati), ('validazione', self._pagina_validazione),
+                                    ('soglia', self._pagina_soglia), ('estremi', self._pagina_estremi),
+                                    ('era5', self._pagina_era5)):
+            p = ttk.Frame(self.area)
+            self.pagine[chiave] = p
+            costruttore(p)
+        for chiave in AVANZATE:
+            self._finestra_avanzate(chiave)
 
-        self.txt = scrolledtext.ScrolledText(root, height=20, font=('Consolas', 9))
-        self.txt.pack(fill='both', expand=True, padx=10, pady=(4, 10))
-        self.log("Selezionare i file e premere '1. VALIDA DATI'.\n\n"
-                 "Diagnostica e analisi restano disabilitate finche' la validazione non e'\n"
-                 "stata eseguita: ISPRA par. 3.2.1 prescrive che il livello 2 si ottenga solo\n"
-                 "a valle dei controlli di livello 1, mai direttamente dal dato grezzo.")
+        reg = ttk.LabelFrame(destra, text="  Registro  ", padding=(6, 4))
+        reg.pack(fill='both', padx=16, pady=(0, 12))
+        self.txt = scrolledtext.ScrolledText(reg, height=11, font=('Consolas', 9), relief='flat')
+        self.txt.pack(fill='both', expand=True)
+        self.log("Selezionare i file nella pagina Dati e premere 'Valida i dati'.\n\n"
+                 "Soglia ed Estremi restano disabilitati finche' la validazione non e' stata\n"
+                 "eseguita: ISPRA par. 3.2.1 prescrive che il livello 2 si ottenga solo a valle\n"
+                 "dei controlli di livello 1, mai direttamente dal dato grezzo.\n")
+        self.mostra('dati')
+        self._aggiorna_badge()
 
-    # ---------------- costruzione ----------------
+    # ---------------- stile e cornice ----------------
 
-    def _campo(self, parent, chiave, etichetta, default, r, c, larghezza=11):
-        tk.Label(parent, text=etichetta).grid(row=r, column=c, sticky='w',
-                                              padx=(12 if c else 6, 2), pady=2)
-        e = tk.Entry(parent, width=larghezza); e.insert(0, str(default))
-        e.grid(row=r, column=c + 1, sticky='w', pady=2)
+    def _stile(self):
+        if sv_ttk is not None:
+            try:
+                sv_ttk.set_theme("light")
+            except Exception:
+                pass
+        try:
+            for nome in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont"):
+                tkfont.nametofont(nome).configure(family=CARATTERE, size=10)
+        except Exception:
+            pass
+        st = ttk.Style()
+        st.configure("Titolo.TLabel", font=(CARATTERE, 17, "bold"))
+        st.configure("Pagina.TLabel", font=(CARATTERE, 16, "bold"))
+        st.configure("Sotto.TLabel", font=(CARATTERE, 10), foreground=COLORE['grigio'])
+        st.configure("Nota.TLabel", font=(CARATTERE, 9), foreground=COLORE['grigio'])
+        st.configure("Sezione.TLabel", font=(CARATTERE, 11, "bold"))
+        st.configure("Grande.TLabel", font=(CARATTERE, 28, "bold"), foreground=COLORE['accento'])
+        st.configure("Modificato.TLabel", font=(CARATTERE, 9), foreground=COLORE['giallo'])
+        try:
+            self.sfondo = st.lookup('TFrame', 'background') or None
+        except Exception:
+            self.sfondo = None
+
+    def _intestazione(self):
+        t = ttk.Frame(self.root, padding=(18, 10)); t.pack(fill='x')
+        ttk.Label(t, text="Analisi Meteomarina", style="Titolo.TLabel").pack(side='left')
+        self.lbl_sotto = ttk.Label(t, text=f"   versione {VERSIONE}", style="Sotto.TLabel")
+        self.lbl_sotto.pack(side='left', pady=(6, 0))
+        ttk.Button(t, text="Guida", command=self.apri_guida).pack(side='right', padx=4)
+        ttk.Button(t, text="Salva config", command=self.salva_config).pack(side='right', padx=4)
+        ttk.Button(t, text="Apri config", command=self.carica_config).pack(side='right', padx=4)
+        ttk.Separator(self.root).pack(fill='x')
+
+    def _barra_passi(self, corpo):
+        lato = ttk.Frame(corpo, padding=(12, 14), width=240)
+        lato.pack(side='left', fill='y')
+        try:
+            lato.pack_propagate(False)
+        except Exception:
+            pass
+        self.passo_attivo = tk.StringVar(value='dati')
+        ttk.Label(lato, text="PERCORSO", style="Nota.TLabel").pack(anchor='w', padx=4, pady=(0, 6))
+        for chiave, testo in PASSI:
+            self._riga_passo(lato, chiave, testo)
+        ttk.Separator(lato).pack(fill='x', pady=12)
+        ttk.Label(lato, text="FACOLTATIVO", style="Nota.TLabel").pack(anchor='w', padx=4, pady=(0, 6))
+        self._riga_passo(lato, 'era5', "Scarica ERA5")
+
+    def _riga_passo(self, lato, chiave, testo):
+        f = ttk.Frame(lato, padding=(4, 4)); f.pack(fill='x', pady=(2, 0))
+        segno = tk.Label(f, text=SEGNI['da fare'][0], fg=SEGNI['da fare'][1], width=2,
+                         font=(CARATTERE, 10, 'bold'), bg=self.sfondo)
+        segno.pack(side='left', padx=(0, 10))
+        b = ttk.Radiobutton(f, text=testo, variable=self.passo_attivo, value=chiave,
+                            style="Toggle.TButton", command=lambda k=chiave: self.mostra(k))
+        b.pack(side='left', fill='x', expand=True)
+        nota = ttk.Label(lato, text="", style="Nota.TLabel", wraplength=180)
+        nota.pack(anchor='w', padx=(40, 0))
+        self.btn_passo[chiave] = b
+        self.stato_passo[chiave] = (segno, nota)
+        if chiave in ('soglia', 'estremi'):
+            b.config(state='disabled')
+
+    def imposta_passo(self, chiave, stato, nota=""):
+        segno, lbl = self.stato_passo[chiave]
+        s, col = SEGNI[stato]
+        if stato == 'da fare':
+            segno.config(text=s, fg=col, bg=self.sfondo)
+        else:
+            segno.config(text=s, fg='white', bg=col)
+        lbl.config(text=nota)
+
+    def mostra(self, chiave):
+        for p in self.pagine.values():
+            p.pack_forget()
+        self.pagine[chiave].pack(fill='both', expand=True)
+        self.passo_attivo.set(chiave)
+
+    # ---------------- mattoni ----------------
+
+    def _titolo(self, p, titolo, sotto):
+        ttk.Label(p, text=titolo, style="Pagina.TLabel").pack(anchor='w')
+        ttk.Label(p, text=sotto, style="Sotto.TLabel").pack(anchor='w', pady=(0, 10))
+
+    def _riquadro(self, p, titolo, **pack):
+        f = ttk.LabelFrame(p, text=f"  {titolo}  ", padding=(14, 8))
+        f.pack(**({'fill': 'x', 'pady': (0, 10)} | pack))
+        return f
+
+    def _campo(self, parent, chiave, etichetta, default, r, c, larghezza=14, valori=None):
+        """Etichetta sopra la casella. Restituisce la casella."""
+        f = ttk.Frame(parent); f.grid(row=r, column=c, sticky='w', padx=(0, 24), pady=4)
+        ttk.Label(f, text=etichetta).pack(anchor='w')
+        e = (ttk.Combobox(f, width=larghezza, values=valori) if valori is not None
+             else ttk.Entry(f, width=larghezza))
+        e.insert(0, str(default))
+        e.pack(anchor='w', pady=(2, 0))
         self.w[chiave] = e
+        self.predef[chiave] = str(default)
         return e
 
     def _spunta(self, parent, chiave, etichetta, default, r, c, span=2):
         v = tk.IntVar(value=1 if default else 0)
-        tk.Checkbutton(parent, text=etichetta, variable=v).grid(row=r, column=c, columnspan=span,
-                                                                sticky='w', padx=6)
+        ttk.Checkbutton(parent, text=etichetta, variable=v).grid(row=r, column=c, columnspan=span,
+                                                                 sticky='w', pady=4)
         self.chk[chiave] = v
+        self.predef['?' + chiave] = 1 if default else 0
 
-    def _tab_dati(self, t):
-        for etic, k in (("File dati misurati (obbligatorio):", 'file_m'),
-                        ("File hindcast / modello (consigliato: abilita i controlli V3 e V9):", 'file_h')):
-            tk.Label(t, text=etic, font=('Segoe UI', 9, 'bold')).pack(anchor='w', padx=12, pady=(8, 2))
-            f = tk.Frame(t); f.pack(fill='x', padx=12)
-            e = tk.Entry(f); e.pack(side='left', fill='x', expand=True, ipady=3)
-            tk.Button(f, text="Sfoglia...", command=lambda w=e: self.sfoglia(w)).pack(side='right', padx=(5, 0))
-            self.w[k] = e
+    def _piede(self, p, chiave_avanzate, testo_primario, comando, stato='normal'):
+        f = ttk.Frame(p); f.pack(fill='x', side='bottom', pady=(8, 0))
+        b = ttk.Button(f, text=testo_primario, style="Accent.TButton", command=comando, state=stato)
+        b.pack(side='right')
+        if chiave_avanzate:
+            ttk.Button(f, text="Impostazioni avanzate...",
+                       command=lambda: self.apri_avanzate(chiave_avanzate)).pack(side='left')
+            self.badge[chiave_avanzate] = ttk.Label(f, text="", style="Nota.TLabel")
+            self.badge[chiave_avanzate].pack(side='left', padx=10)
+        return f, b
 
-        g = tk.LabelFrame(t, text=" Nomi delle colonne (vuoto = parametro assente) ", padx=8, pady=4)
-        g.pack(fill='x', padx=12, pady=6)
-        tk.Label(g, text="", width=10).grid(row=0, column=0)
+    def _riquadro_esito(self, p, titolo):
+        r = self._riquadro(p, titolo)
+        corpo = ttk.Label(r, text="Nessun risultato: eseguire il passo.", style="Sotto.TLabel",
+                          justify='left')
+        corpo.pack(anchor='w')
+        avv = tk.Label(r, text="", bg=COLORE['avviso_sf'], fg=COLORE['avviso_tx'],
+                       font=(CARATTERE, 9), padx=8, pady=5, justify='left', wraplength=760)
+        return r, corpo, avv
+
+    @staticmethod
+    def _mostra_avvisi(etichetta, righe, colore='avviso'):
+        if not righe:
+            etichetta.pack_forget(); return
+        testo = f"{len(righe)} avvis{'o' if len(righe) == 1 else 'i'} nel registro:\n" + \
+                '\n'.join("\u2022 " + r.replace('ATTENZIONE:', '').replace('AVVISO:', '').strip()
+                          for r in righe[:4]) + \
+                (f"\n\u2022 ... altri {len(righe) - 4} nel registro" if len(righe) > 4 else "")
+        etichetta.config(text=testo, bg=COLORE[f'{colore}_sf'], fg=COLORE[f'{colore}_tx'])
+        etichetta.config(anchor='w')
+        etichetta.pack(anchor='w', pady=(10, 0), fill='x')
+
+    # ---------------- pagine ----------------
+
+    def _pagina_dati(self, p):
+        self._titolo(p, "Dati e stazione",
+                     "Le serie da validare e le informazioni che il software non puo' ricavare dai dati.")
+        r = self._riquadro(p, "File")
+        for i, (k, etic) in enumerate((('file_m', "Misure della boa (obbligatorio)"),
+                                        ('file_h', "Hindcast / modello (consigliato: abilita V3, V9 e la calibrazione)"))):
+            e = self._campo(r, k, etic, "", i, 0, 74)
+            e.bind('<FocusOut>', lambda ev, k=k: self.riconosci(k))
+            e.bind('<Return>', lambda ev, k=k: self.riconosci(k))
+            ttk.Button(r, text="Sfoglia...", command=lambda k=k: self.sfoglia_file(k)).grid(
+                row=i, column=1, sticky='sw', pady=4)
+        f = ttk.Frame(r); f.grid(row=2, column=0, columnspan=2, sticky='we', pady=(6, 0))
+        self.lbl_colonne = ttk.Label(f, text="", style="Nota.TLabel", justify='left')
+        self.lbl_colonne.pack(side='left')
+        ttk.Button(f, text="Colonne...", command=lambda: self.apri_avanzate('colonne')).pack(side='right')
+
+        r = self._riquadro(p, "Stazione di misura")
+        self._campo(r, 'stazione', "Nome o codice", "", 0, 0, 24)
+        self._campo(r, 'operatore', "Operatore", "", 0, 1, 24)
+        f = ttk.Frame(r); f.grid(row=0, column=2, sticky='w', pady=4)
+        ttk.Label(f, text="Tipo di serie").pack(anchor='w')
+        self.tipo_m = tk.StringVar(value='strumento')
+        ttk.Combobox(f, textvariable=self.tipo_m, width=14, state='readonly',
+                     values=('strumento', 'modello')).pack(anchor='w', pady=(2, 0))
+        self._campo(r, 'lat', "Latitudine (gradi N)", "", 1, 0, 12)
+        self._campo(r, 'lon', "Longitudine (gradi E)", "", 1, 1, 12)
+        self._campo(r, 'profondita', "Fondale (m) - vuoto in acque profonde", "", 1, 2, 12)
+
+        r = self._riquadro(p, "Punto di griglia dell'hindcast")
+        self._campo(r, 'lat_h', "Latitudine (gradi N)", "", 0, 0, 12)
+        self._campo(r, 'lon_h', "Longitudine (gradi E)", "", 0, 1, 12)
+        ttk.Label(r, text="Usato per scaricare ERA5. Il limite di frangimento non si applica al modello,\n"
+                  "che rappresenta il largo.", style="Nota.TLabel", justify='left').grid(
+            row=0, column=2, sticky='w', padx=(10, 0))
+        self._finestra_colonne()
+        self._piede(p, 'dati', "Valida i dati  →", self.esegui_validazione)
+
+    def _finestra_colonne(self):
+        """Nomi delle colonne: proposti leggendo l'intestazione dei file."""
+        w = self._toplevel('colonne', "Colonne dei file")
+        ttk.Label(w.corpo, text="Colonne dei file", style="Sezione.TLabel").grid(row=0, column=0, columnspan=6, sticky='w')
+        ttk.Label(w.corpo, text="Proposte leggendo l'intestazione di ogni file. Vuoto = parametro assente.",
+                  style="Nota.TLabel").grid(row=1, column=0, columnspan=6, sticky='w', pady=(0, 10))
         for j, lab in enumerate(("Tempo", "Hs / Hm0", "Tp", "Tm", "Direzione")):
-            tk.Label(g, text=lab, font=('Segoe UI', 8, 'bold')).grid(row=0, column=j + 1)
+            ttk.Label(w.corpo, text=lab, style="Nota.TLabel").grid(row=2, column=j + 1, sticky='w', padx=4)
         for i, (pref, nome, dflt) in enumerate((('m', 'Misure', ("DATA", "Hs", "", "", "")),
                                                 ('h', 'Hindcast', ("DATA", "Hs", "Tp", "Tm", "Dir")))):
-            tk.Label(g, text=nome).grid(row=i + 1, column=0, sticky='w')
+            ttk.Label(w.corpo, text=nome).grid(row=i + 3, column=0, sticky='w', padx=(0, 10), pady=4)
             for j, (k, d) in enumerate(zip(('time', 'hs', 'tp', 'tm', 'dir'), dflt)):
-                e = tk.Entry(g, width=11); e.insert(0, d); e.grid(row=i + 1, column=j + 1, padx=2, pady=2)
+                e = ttk.Combobox(w.corpo, width=13, values=[])
+                e.insert(0, d); e.grid(row=i + 3, column=j + 1, padx=4, pady=4)
                 self.w[f'col_{pref}_{k}'] = e
+                self.predef[f'col_{pref}_{k}'] = d
 
-        g2 = tk.LabelFrame(t, text=" Metadati della stazione di misura (ISPRA par. 3.1.3) ", padx=8, pady=4)
-        g2.pack(fill='x', padx=12, pady=4)
-        self._campo(g2, 'stazione', "Stazione:", "", 0, 0, 22)
-        self._campo(g2, 'operatore', "Operatore:", "", 0, 2, 18)
-        self._campo(g2, 'lat', "Latitudine (N):", "", 1, 0)
-        self._campo(g2, 'lon', "Longitudine (E):", "", 1, 2)
-        self._campo(g2, 'profondita', "Fondale (m):", "", 2, 0)
-        self._campo(g2, 'gamma_fr', "gamma frangimento:", "0.55", 2, 2)
-        tk.Label(g2, text="Tipo serie misurata:").grid(row=3, column=0, sticky='w', padx=6)
-        self.tipo_m = tk.StringVar(value='strumento')
-        ttk.Combobox(g2, textvariable=self.tipo_m, width=12, state='readonly',
-                     values=('strumento', 'modello')).grid(row=3, column=1, sticky='w')
-
-        g3 = tk.LabelFrame(t, text=" Punto di griglia dell'hindcast ", padx=8, pady=4)
-        g3.pack(fill='x', padx=12, pady=4)
-        self._campo(g3, 'lat_h', "Latitudine (N):", "", 0, 0)
-        self._campo(g3, 'lon_h', "Longitudine (E):", "", 0, 2)
-        tk.Label(g3, fg='#555', text="Usate per il download ERA5. Il limite di frangimento non si "
-                 "applica al modello, che rappresenta il largo.").grid(row=1, column=0, columnspan=4,
-                                                                       sticky='w', padx=6)
-
-    def _tab_validazione(self, t):
-        g = tk.LabelFrame(t, text=" V2 range fisico (ISPRA 3.2.2.5) ", padx=8, pady=3); g.pack(fill='x', padx=12, pady=3)
-        self._campo(g, 'hs_min', "Hs min (m):", "0.05", 0, 0); self._campo(g, 'hs_max', "Hs max (m):", "25.0", 0, 2)
-        self._campo(g, 'tp_min', "Tp min (s):", "1.0", 0, 4); self._campo(g, 'tp_max', "Tp max (s):", "25.0", 1, 0)
-        self._campo(g, 'tm_min', "Tm min (s):", "1.0", 1, 2); self._campo(g, 'tm_max', "Tm max (s):", "20.0", 1, 4)
-
-        g = tk.LabelFrame(t, text=" V3 boa a terra (RON 1.1.2)  ·  V4 blocco (ISPRA 3.2.2.3) ", padx=8, pady=3)
-        g.pack(fill='x', padx=12, pady=3)
-        self._campo(g, 'soglia_terra', "Hs soglia (m):", "0.20", 0, 0)
-        self._campo(g, 'durata_terra', "durata min (h):", "48", 0, 2)
-        self._campo(g, 'n_blocco', "n. valori costanti:", "4", 1, 0)
-        self._campo(g, 'blocco_hs_min', "solo se Hs >= (m):", "0.30", 1, 2)
-
-        g = tk.LabelFrame(t, text=" V5 spike (RON 1.1.4 / ISPRA 3.2.2.1) ", padx=8, pady=3); g.pack(fill='x', padx=12, pady=3)
-        self._campo(g, 'spike_hs', "salto Hs (m):", "1.0", 0, 0); self._campo(g, 'spike_tp', "salto Tp (s):", "15.0", 0, 2)
-        self._campo(g, 'spike_tm', "salto Tm (s):", "10.0", 0, 4); self._campo(g, 'finestra_h', "finestra (h):", "12", 1, 0)
-        self._campo(g, 'n_sigma', "n. sigma:", "3.5", 1, 2)
-        self._campo(g, 'scarto_rel', "scarto min (frazione):", "0.25", 1, 4)
-
-        g = tk.LabelFrame(t, text=" V7 doppia entrata (RON 1.1.3)  ·  V8 lacune (ISPRA 3.2.2.4) ", padx=8, pady=3)
-        g.pack(fill='x', padx=12, pady=3)
-        self._campo(g, 'ripidita', "ripidita max:", "0.0625", 0, 0)
-        self._campo(g, 'sett_da', "settore terra da (N):", "", 0, 2)
-        self._campo(g, 'sett_a', "settore terra a (N):", "", 0, 4)
-        self._spunta(g, 'integra', "integra le lacune brevi (flag 2)", True, 1, 0)
-        self._campo(g, 'n_interp', "max dati interpolabili:", "1", 1, 2)
-
-        g = tk.LabelFrame(t, text=" V9 confronto con il riferimento (ISPRA livello 2) ", padx=8, pady=3)
-        g.pack(fill='x', padx=12, pady=3)
-        self._spunta(g, 'usa_rif', "usa l'hindcast validato come riferimento", True, 0, 0, 4)
-        self._campo(g, 'hs_calma', "V3: calma se rif. < (m):", "", 1, 0)
-        self._campo(g, 'hs_rif_min', "V9: mare formato se rif. >= (m):", "", 1, 2)
-        self._campo(g, 'durata_rif', "V9: durata min (h):", "6", 2, 0)
-        self._campo(g, 'toll_rif', "tolleranza (min):", "", 2, 2)
-        tk.Label(g, fg='#555', text="Vuoto = automatico: 25 e 75 percentile del riferimento, "
-                 "meta' del suo passo.").grid(row=3, column=0, columnspan=6, sticky='w', padx=6)
-
-        g = tk.LabelFrame(t, text=" Copertura e livello 2 ", padx=8, pady=3); g.pack(fill='x', padx=12, pady=3)
-        self._campo(g, 'compl_min', "completezza min:", "0.70", 0, 0)
-        self._campo(g, 'mesi_inv', "stagione energetica (mesi):", "", 0, 2, 16)
-        tk.Label(g, fg='#555', text="vuoto = i 6 mesi con Hs media piu' alta").grid(row=0, column=4, sticky='w')
-        f = tk.Frame(g); f.grid(row=1, column=0, columnspan=6, sticky='w', pady=(4, 0))
-        tk.Label(f, text="Flag ammessi al livello 2:", font=('Segoe UI', 9, 'bold')).pack(side='left')
+    def _pagina_validazione(self, p):
+        self._titolo(p, "Validazione ISPRA/RON",
+                     "Controlli V0-V9 sulle misure, con l'hindcast validato come riferimento. "
+                     "Produce i livelli 0, 1 e 2.")
+        r = self._riquadro(p, "Livello 2")
+        ttk.Label(r, text="Quality flag ammessi alla serie validata:").grid(row=0, column=0, sticky='w')
+        f = ttk.Frame(r); f.grid(row=1, column=0, sticky='w', pady=(4, 0))
         self.flag_vars = {}
         for fl in (1, 2, 3, 5):
             v = tk.IntVar(value=1 if fl in (1, 2, 5) else 0)
-            tk.Checkbutton(f, text=f"{fl} {vi.QC_FLAGS[fl][:18]}", variable=v).pack(side='left', padx=3)
+            ttk.Checkbutton(f, text=f"{fl}  {vi.QC_FLAGS[fl]}", variable=v).pack(side='left', padx=(0, 16))
             self.flag_vars[fl] = v
+        ttk.Label(r, text="Il flag 3 (dubbio) va ammesso solo dopo aver verificato i candidati sulla serie.",
+                  style="Nota.TLabel").grid(row=2, column=0, sticky='w', pady=(6, 0))
+        _, self.esito_val_corpo, self.esito_val_avvisi = self._riquadro_esito(p, "Esito")
+        self._piede(p, 'validazione', "Valida i dati  →", self.esegui_validazione)
 
-    def _tab_analisi(self, t):
-        g = tk.LabelFrame(t, text=" Selezione dei colmi ", padx=8, pady=4); g.pack(fill='x', padx=12, pady=4)
-        self._campo(g, 'soglia_u', "Soglia u (m):", "", 0, 0)
-        tk.Label(g, fg='#555', text="vuoto = scelta automatica sulla serie calibrata").grid(row=0, column=4, sticky='w')
-        self._campo(g, 'separazione', "Separazione (h):", "48", 0, 2)
+    def _pagina_soglia(self, p):
+        self._titolo(p, "Soglia e colmi",
+                     "Scelta della soglia POT sulla serie validata: stabilita' di xi e sigma*, "
+                     "sensibilita' alla separazione.")
+        r = self._riquadro(p, "Selezione dei colmi")
+        self._campo(r, 'soglia_u', "Soglia u (m) - vuoto = automatica", "", 0, 0, 12)
+        self._campo(r, 'separazione', "Separazione fra mareggiate (h)", "48", 0, 1, 12)
+        ttk.Label(r, text="Con la soglia vuota l'analisi la sceglie da se' sulla serie calibrata,\n"
+                  "con il criterio di stabilita' di xi, e la dichiara nel registro.",
+                  style="Nota.TLabel", justify='left').grid(row=0, column=2, sticky='w')
+        _, self.esito_soglia_corpo, self.esito_soglia_avvisi = self._riquadro_esito(p, "Diagnostica")
+        _, self.btn_diag = self._piede(p, 'soglia', "Esegui la diagnostica  →",
+                                       self.esegui_diagnostica, 'disabled')
 
-        g = tk.LabelFrame(t, text=" Calibrazione dell'hindcast ", padx=8, pady=4); g.pack(fill='x', padx=12, pady=4)
-        tk.Label(g, text="Metodo:").grid(row=0, column=0, sticky='w', padx=6)
+    def _pagina_estremi(self, p):
+        self._titolo(p, "Analisi degli estremi",
+                     "POT e distribuzione di Pareto generalizzata sulla serie validata, "
+                     "con l'hindcast calibrato.")
+        riga = ttk.Frame(p); riga.pack(fill='x')
+        r = ttk.LabelFrame(riga, text="  Impostazioni  ", padding=(14, 8)); r.pack(side='left', fill='y', padx=(0, 10))
+        self._campo(r, 'tempi_ritorno', "Tempi di ritorno (anni)", "1,2,5,10,20,50,100,200", 0, 0, 26)
+        f = ttk.Frame(r); f.grid(row=1, column=0, sticky='w', pady=4)
+        ttk.Label(f, text="Calibrazione dell'hindcast").pack(anchor='w')
         self.metodo = tk.StringVar(value='qmap')
-        ttk.Combobox(g, textvariable=self.metodo, width=12, state='readonly',
-                     values=('qmap', 'lineare', 'picchi', 'nessuna')).grid(row=0, column=1, sticky='w')
-        self._campo(g, 'q_tail', "q_tail:", "0.95", 0, 2)
-        self._campo(g, 'tolleranza', "Tolleranza (min):", "", 1, 0)
-        self._campo(g, 'finestra_picchi', "Finestra colmi (h):", "12", 1, 2)
-        self._campo(g, 'u_cal', "u calibrazione (m):", "", 2, 0)
-        tk.Label(g, text="vuoti = automatici (95 percentile; meta' passo)", fg='#555').grid(row=2, column=2, columnspan=2, sticky='w', padx=12)
-        self._campo(g, 'q_sens', "q_tail per sensibilita':", "0.80,0.90,0.95", 3, 0, 16)
-        self._campo(g, 'tr_sens', "Tr per sensibilita':", "50,100", 3, 2, 12)
+        ttk.Combobox(f, textvariable=self.metodo, width=14, state='readonly',
+                     values=('qmap', 'picchi', 'lineare', 'nessuna')).pack(anchor='w', pady=(2, 0))
+        ttk.Label(r, text="qmap = quantile mapping (consigliato)\nsoglia u e separazione: pagina Soglia",
+                  style="Nota.TLabel", justify='left').grid(row=2, column=0, sticky='w')
+        ris = ttk.LabelFrame(riga, text="  Risultato  ", padding=(18, 8)); ris.pack(side='left', fill='both', expand=True)
+        self.ris_titolo = ttk.Label(ris, text="Nessun risultato: eseguire l'analisi.", style="Sotto.TLabel")
+        self.ris_titolo.pack(anchor='w')
+        self.ris_valore = ttk.Label(ris, text="", style="Grande.TLabel"); self.ris_valore.pack(anchor='w')
+        self.ris_dettagli = ttk.Label(ris, text="", justify='left'); self.ris_dettagli.pack(anchor='w')
+        self.ris_metodo = ttk.Label(ris, text="", style="Nota.TLabel", justify='left', wraplength=560)
+        self.ris_metodo.pack(anchor='w', pady=(6, 0))
+        self.ris_avvisi = tk.Label(ris, text="", bg=COLORE['avviso_sf'], fg=COLORE['avviso_tx'],
+                                   font=(CARATTERE, 9), padx=8, pady=5, justify='left', wraplength=560)
+        self.riquadro_livelli = self._riquadro(p, "Livelli di ritorno", pady=(10, 0))
+        ttk.Label(self.riquadro_livelli, text="-", style="Nota.TLabel").grid(row=0, column=0)
+        f, self.btn_an = self._piede(p, 'estremi', "Esegui l'analisi  →", self.esegui_analisi, 'disabled')
+        ttk.Button(f, text="Apri cartella risultati", command=self.apri_cartella).pack(side='right', padx=8)
 
-        g = tk.LabelFrame(t, text=" Stima e incertezza ", padx=8, pady=4); g.pack(fill='x', padx=12, pady=4)
-        self._campo(g, 'tempi_ritorno', "Tempi di ritorno (anni):", "1,2,5,10,20,50,100,200", 0, 0, 26)
-        self._campo(g, 'n_boot', "N. bootstrap:", "1000", 1, 0)
-        self._campo(g, 'conf', "Livello confidenza:", "0.95", 1, 2)
-        self._campo(g, 'seme', "Seme casuale:", "42", 2, 0)
-
-        g = tk.LabelFrame(t, text=" Limiti di plausibilita' (solo avvisi) ", padx=8, pady=4); g.pack(fill='x', padx=12, pady=4)
-        self._campo(g, 'lam_min', "lambda min:", "2.0", 0, 0); self._campo(g, 'lam_max', "lambda max:", "12.0", 0, 2)
-        self._campo(g, 'xi_min', "xi min:", "-0.30", 1, 0); self._campo(g, 'xi_max', "xi max:", "0.20", 1, 2)
-        self._campo(g, 'anni_min', "anni min consigliati:", "5", 2, 0)
-
-    def _tab_era5(self, t):
-        g = tk.LabelFrame(t, text=" Parametri del download ", padx=8, pady=6); g.pack(fill='x', padx=12, pady=(10, 4))
-        self._campo(g, 'era5_anno0', "Anno iniziale:", "1990", 0, 0)
-        self._campo(g, 'era5_anno1', "Anno finale:", str(pd.Timestamp.today().year), 0, 2)
-        self._campo(g, 'era5_raggio', "Semi-lato bbox (gradi):", "0.5", 1, 0)
-
-        g = tk.LabelFrame(t, text=" Copernicus CDS ", padx=8, pady=6); g.pack(fill='x', padx=12, pady=4)
-        tk.Label(g, text="Token personale CDS:").grid(row=0, column=0, sticky='w', padx=6, pady=2)
-        e = tk.Entry(g, width=44, show='*'); e.grid(row=0, column=1, columnspan=3, sticky='w', pady=2)
+    def _pagina_era5(self, p):
+        self._titolo(p, "Scarica ERA5 (facoltativo)",
+                     "Hindcast di onde (Hs, direzione, Tm, Tp) da Copernicus nel punto di griglia "
+                     "della pagina Dati.")
+        r = self._riquadro(p, "Periodo e destinazione")
+        self._campo(r, 'era5_anno0', "Anno iniziale", "1990", 0, 0, 10)
+        self._campo(r, 'era5_anno1', "Anno finale", str(pd.Timestamp.today().year), 0, 1, 10)
+        self._campo(r, 'era5_cartella', "Cartella di destinazione - vuoto = cartella del file di misura", "", 1, 0, 60)
+        self.predef.pop('era5_anno1', None)          # dipende dalla data: non conta come modifica
+        ttk.Button(r, text="Sfoglia...", command=self.sfoglia_cartella_era5).grid(row=1, column=1, sticky='sw', pady=4)
+        r = self._riquadro(p, "Copernicus CDS")
+        f = ttk.Frame(r); f.grid(row=0, column=0, sticky='w', pady=4)
+        ttk.Label(f, text="Token personale CDS - facoltativo, mai salvato nella configurazione").pack(anchor='w')
+        e = ttk.Entry(f, width=60, show='*'); e.pack(anchor='w', pady=(2, 0))
         self.w['cds_key'] = e
-        tk.Label(g, fg='#555', text="Facoltativo: vuoto = si usa il file .cdsapirc della cartella utente. "
-                 "Non viene mai salvato nella configurazione.").grid(row=1, column=0, columnspan=4, sticky='w', padx=6)
-        tk.Label(g, text="Cartella di destinazione:").grid(row=2, column=0, sticky='w', padx=6, pady=(6, 2))
-        e = tk.Entry(g, width=44); e.grid(row=2, column=1, columnspan=2, sticky='w', pady=(6, 2))
-        self.w['era5_cartella'] = e
-        tk.Button(g, text="Sfoglia...", command=self.sfoglia_cartella_era5).grid(row=2, column=3, sticky='w', padx=4)
-        tk.Label(g, fg='#555', text="Vuoto = cartella del file di misura.").grid(row=3, column=0, columnspan=4, sticky='w', padx=6)
+        ttk.Label(r, text="Vuoto = si usa il file .cdsapirc della cartella utente. Prima del primo download "
+                  "accettare la licenza del dataset ERA5 single levels sul sito Copernicus.",
+                  style="Nota.TLabel", wraplength=760, justify='left').grid(row=1, column=0, sticky='w')
+        f, self.btn_era5 = self._piede(p, 'era5', "Scarica ERA5  →", self.scarica_era5)
+        self.btn_era5_stop = ttk.Button(f, text="Interrompi", state='disabled', command=self.interrompi_era5)
+        self.btn_era5_stop.pack(side='right', padx=8)
+        ttk.Button(f, text="Script Python...", command=self.genera_script_era5).pack(side='right')
 
-        f = tk.Frame(t); f.pack(anchor='w', padx=12, pady=6)
-        self.btn_era5 = tk.Button(f, text="Scarica ERA5", bg='#0d47a1', fg='white',
-                                  font=('Segoe UI', 9, 'bold'), padx=10, pady=4,
-                                  command=self.scarica_era5)
-        self.btn_era5.pack(side='left', padx=(2, 6))
-        self.btn_era5_stop = tk.Button(f, text="Interrompi", state='disabled', padx=8, pady=4,
-                                       command=self.interrompi_era5)
-        self.btn_era5_stop.pack(side='left')
-        tk.Label(t, justify='left', fg='#333',
-                 text="Le coordinate sono quelle del punto di griglia (scheda 1). Si usa il nodo piu'\n"
-                      "vicino con dati d'onda; nodo e distanza sono riportati nel registro.\n\n"
-                      "L'anno finale deve coprire tutto il periodo di misura validato: senza\n"
-                      "sovrapposizione la calibrazione e i controlli V3/V9 sono impossibili.\n\n"
-                      "Prima del primo download: accettare la licenza del dataset ERA5 single levels\n"
-                      "sul sito Copernicus. Il download si puo' interrompere e riprendere."
-                 ).pack(anchor='w', padx=14, pady=4)
+    # ---------------- finestre di dettaglio ----------------
 
-    # ---------------- lettura parametri ----------------
+    def _toplevel(self, chiave, titolo):
+        w = tk.Toplevel(self.root)
+        w.title(titolo)
+        w.corpo = ttk.Frame(w, padding=(18, 14)); w.corpo.pack(fill='both', expand=True)
+        piede = ttk.Frame(w, padding=(18, 10)); piede.pack(fill='x', side='bottom')
+        w.piede = piede
+        ttk.Button(piede, text="Chiudi", style="Accent.TButton",
+                   command=lambda: self.chiudi_avanzate(chiave)).pack(side='right')
+        w.protocol("WM_DELETE_WINDOW", lambda: self.chiudi_avanzate(chiave))
+        w.withdraw()
+        self.finestre[chiave] = w
+        return w
 
-    def sfoglia(self, entry):
+    def _finestra_avanzate(self, chiave):
+        titolo, sezioni = AVANZATE[chiave]
+        w = self._toplevel(chiave, titolo)
+        ttk.Label(w.corpo, text=titolo, style="Sezione.TLabel").pack(anchor='w')
+        ttk.Label(w.corpo, text="I predefiniti valgono per qualsiasi sito. Le caselle vuote sono ricavate "
+                  "dai dati e il valore usato e' scritto nel registro.", style="Nota.TLabel").pack(anchor='w', pady=(0, 10))
+        corpo = ttk.Frame(w.corpo); corpo.pack(fill='both', expand=True)
+        w.sezioni = {}
+        sel = w.sel = tk.StringVar(value=sezioni[0][0])
+        if len(sezioni) > 1:
+            elenco = ttk.Frame(corpo); elenco.pack(side='left', fill='y', padx=(0, 18))
+        pagine = ttk.Frame(corpo); pagine.pack(side='left', fill='both', expand=True)
+        for nome, rif, campi in sezioni:
+            pg = ttk.Frame(pagine)
+            w.sezioni[nome] = pg
+            ttk.Label(pg, text=nome.replace('  ', ' - ') + (f"   ({rif})" if rif else ""),
+                      style="Sezione.TLabel").grid(row=0, column=0, columnspan=3, sticky='w', pady=(0, 8))
+            for i, (k, etic, d) in enumerate(campi, 1):
+                if k.startswith('?'):
+                    self._spunta(pg, k[1:], etic, d, i, 0, 3)
+                    continue
+                ttk.Label(pg, text=etic).grid(row=i, column=0, sticky='w', pady=4, padx=(0, 12))
+                e = ttk.Entry(pg, width=12); e.insert(0, d); e.grid(row=i, column=1, sticky='w')
+                e.bind('<KeyRelease>', lambda ev: self._aggiorna_badge())
+                self.w[k] = e; self.predef[k] = d
+                ttk.Label(pg, text=f"predefinito: {d or 'automatico'}", style="Nota.TLabel").grid(
+                    row=i, column=2, sticky='w', padx=12)
+            if len(sezioni) > 1:
+                ttk.Radiobutton(elenco, text=nome, variable=sel, value=nome, style="Toggle.TButton",
+                                width=24, command=lambda w=w, n=nome: self._sezione(w, n)).pack(fill='x', pady=2)
+        self._sezione(w, sezioni[0][0])
+        ttk.Button(w.piede, text="Ripristina predefiniti",
+                   command=lambda: self.ripristina(chiave)).pack(side='left')
+        w.lbl_mod = ttk.Label(w.piede, text="", style="Modificato.TLabel"); w.lbl_mod.pack(side='left', padx=10)
+
+    @staticmethod
+    def _sezione(w, nome):
+        for n, pg in w.sezioni.items():
+            pg.pack_forget()
+        w.sezioni[nome].pack(fill='both', expand=True, anchor='n')
+        w.sel.set(nome)
+
+    def _chiavi_avanzate(self, chiave):
+        return [k for _, _, campi in AVANZATE[chiave][1] for k, _, _ in campi]
+
+    def _modificate(self, chiave):
+        out = []
+        for k in self._chiavi_avanzate(chiave):
+            if k.startswith('?'):
+                if self.chk[k[1:]].get() != self.predef[k]:
+                    out.append(k[1:])
+            elif self.w[k].get().strip() != self.predef[k]:
+                out.append(k)
+        return out
+
+    def _aggiorna_badge(self):
+        for chiave in AVANZATE:
+            n = len(self._modificate(chiave))
+            testo = ("nessun valore modificato" if n == 0 else
+                     f"{n} valor{'e' if n == 1 else 'i'} modificat{'o' if n == 1 else 'i'}")
+            if chiave in self.badge:
+                self.badge[chiave].config(text=testo, style="Nota.TLabel" if n == 0 else "Modificato.TLabel")
+            self.finestre[chiave].lbl_mod.config(text="" if n == 0 else testo)
+
+    def apri_avanzate(self, chiave):
+        w = self.finestre[chiave]
+        w.deiconify(); w.lift()
+        try:
+            w.transient(self.root); w.focus_set()
+        except Exception:
+            pass
+
+    def chiudi_avanzate(self, chiave):
+        self.finestre[chiave].withdraw()
+        self._aggiorna_badge()
+        if chiave == 'colonne':
+            self._riepilogo_colonne()
+
+    def ripristina(self, chiave):
+        for k in self._chiavi_avanzate(chiave):
+            if k.startswith('?'):
+                self.chk[k[1:]].set(self.predef[k])
+            else:
+                self.w[k].delete(0, tk.END); self.w[k].insert(0, self.predef[k])
+        self._aggiorna_badge()
+
+    # ---------------- colonne ----------------
+
+    def sfoglia_file(self, chiave):
         fn = filedialog.askopenfilename(filetypes=[("Dati", "*.csv *.xlsx *.xls *.nc"), ("Tutti", "*.*")])
         if fn:
-            entry.delete(0, tk.END); entry.insert(0, fn)
+            self.w[chiave].delete(0, tk.END); self.w[chiave].insert(0, fn)
+            self.riconosci(chiave)
+
+    def riconosci(self, chiave):
+        """Propone le colonne leggendo l'intestazione del file. Non sovrascrive
+        una colonna gia' indicata che esiste nel file."""
+        path = self.w[chiave].get().strip()
+        pref = 'm' if chiave == 'file_m' else 'h'
+        if not path or not os.path.exists(path):
+            self._riepilogo_colonne(); return
+        try:
+            nomi = colonne_file(path)
+        except Exception as e:
+            self._accoda(f"Colonne di {os.path.basename(path)} non leggibili: {e}"); return
+        trovate = riconosci_colonne(nomi)
+        scelte = []
+        for k in ('time', 'hs', 'tp', 'tm', 'dir'):
+            cb = self.w[f'col_{pref}_{k}']
+            try:
+                cb.config(values=[''] + nomi)
+            except Exception:
+                pass
+            attuale = cb.get().strip()
+            if attuale in nomi:
+                continue
+            nuova = trovate.get(k, '')
+            cb.delete(0, tk.END); cb.insert(0, nuova)
+            if nuova:
+                scelte.append(f"{k}={nuova}")
+        if scelte:
+            self._accoda(f"Colonne proposte per {os.path.basename(path)} (dall'intestazione): "
+                         + ", ".join(scelte) + ". Verificabili con il pulsante Colonne...")
+        self._riepilogo_colonne()
+
+    def _riepilogo_colonne(self):
+        nomi = {'time': 'tempo', 'hs': 'Hs', 'tp': 'Tp', 'tm': 'Tm', 'dir': 'Dir'}
+        righe = []
+        for pref, et in (('m', 'misure'), ('h', 'hindcast')):
+            c = {k: self.w[f'col_{pref}_{k}'].get().strip() for k in nomi}
+            if not (self.w['file_m' if pref == 'm' else 'file_h'].get().strip()):
+                continue
+            mancano = [nomi[k] for k in ('time', 'hs') if not c[k]]
+            pres = "  ".join(f"{nomi[k]}: {v}" for k, v in c.items() if v)
+            righe.append(f"Colonne {et}:  {pres}" + (f"   ATTENZIONE: manca {', '.join(mancano)}" if mancano else ""))
+        self.lbl_colonne.config(text='\n'.join(righe) or "Colonne: si propongono leggendo il file scelto.")
+
+    # ---------------- riepiloghi dopo ogni passo ----------------
+
+    @staticmethod
+    def _avvisi(righe):
+        """Avvisi del registro, ciascuno con le righe di continuazione rientrate."""
+        # Una riga successiva e' la continuazione dell'avviso solo se l'avviso e'
+        # rimasto a meta' frase e la riga riprende in minuscolo o con '('.
+        finali = ('.', ']', ')', 'ev/anno', 'intero', 'obbligatorio', 'modello')
+        out, aperto = [], False
+        for r in righe:
+            s = r.strip()
+            if 'AVVISO' in r or 'ATTENZIONE' in r:
+                out.append(s); aperto = not s.endswith(finali)
+            elif (aperto and s and (s[0].islower() or s[0] == '(') and not s.startswith('nota:')
+                  and len(out[-1]) < 400):
+                out[-1] = out[-1] + ' ' + s; aperto = not s.endswith(finali)
+            else:
+                aperto = False
+        return [' '.join(x.split()) for x in out]
+
+    def _dopo_validazione(self):
+        es, m = self.esito, self.esito.metriche
+        n0, n2 = m['n_livello0'], m['n_livello2']
+        dubbi = int(es.conteggi.get(3, 0))
+        guasti = sum(1 for p in m['periodi_fermo'] if p['esito'] != 'calma reale')
+        testo = (f"Record letti {n0}  ·  validi al livello 2 {n2} ({num(100 * n2 / max(1, n0), 1)}%)\n"
+                 f"Hs massima validata {num(m['hs_max'])} m  ·  durata effettiva {num(m['anni_effettivi'])} anni\n"
+                 f"Tratti di boa a terra esclusi: {guasti}  ·  valori dubbi (flag 3): {dubbi}")
+        if self.esito_h is not None:
+            testo += f"\nHindcast validato: {self.esito_h.metriche['n_livello2']} record"
+        self.esito_val_corpo.config(text=testo, style="TLabel")
+        avv = self._avvisi(es.registro)
+        self._mostra_avvisi(self.esito_val_avvisi, avv)
+        self.imposta_passo('dati', 'fatto', "file letti")
+        self.imposta_passo('validazione', 'avviso' if (avv or dubbi) else 'fatto',
+                           f"{num(100 * n2 / max(1, n0), 1)}% validi · {dubbi} dubbi")
+        for k in ('soglia', 'estremi'):
+            self.btn_passo[k].config(state='normal')
+        st = self.w['stazione'].get().strip()
+        self.lbl_sotto.config(text=f"   {st + '  ·  ' if st else ''}versione {VERSIONE}")
+        self.mostra('validazione')
+
+    def _dopo_diagnostica(self, sug, nome, anni):
+        if sug:
+            testo = (f"Soglia suggerita dal criterio di stabilita': u = {num(sug)} m\n"
+                     f"serie {nome} validata, {num(anni, 1)} anni. Tabella completa nel registro.")
+            self.imposta_passo('soglia', 'fatto', f"u suggerita {num(sug)} m")
+        else:
+            testo = (f"Nessuna soglia stabile nell'intervallo di tasso ammesso (serie {nome}, {num(anni, 1)} anni).\n"
+                     "Esaminare la tabella nel registro.")
+            self.imposta_passo('soglia', 'avviso', "nessuna soglia stabile")
+        if nome == "hindcast":
+            testo += ("\n\nNota: la diagnostica e' sull'hindcast NON calibrato. Con la soglia vuota l'analisi\n"
+                      "la sceglie da se' sulla serie calibrata, quindi il valore usato puo' essere diverso.")
+        self.esito_soglia_corpo.config(text=testo, style="TLabel")
+
+    def _dopo_analisi(self, res):
+        par, ris = res['par'], res['risultati']
+        tr_ref = 100 if 100 in ris['Tr_anni'].values else int(ris['Tr_anni'].max())
+        riga = ris.set_index('Tr_anni').loc[tr_ref]
+        self.ris_titolo.config(text=f"Hs con tempo di ritorno {tr_ref} anni")
+        self.ris_valore.config(text=f"{num(riga['Hs_m'])} m")
+        det = f"intervallo al {par.livello_confidenza:.0%}: {num(riga.iloc[1])} - {num(riga.iloc[2])} m"
+        sens = res.get('sensibilita')
+        col = f'Hs_{tr_ref}'
+        if sens is not None and col in sens.columns and sens[col].notna().any():
+            det += f"\nsensibilita' alla calibrazione: {num(sens[col].min())} - {num(sens[col].max())} m"
+        self.ris_dettagli.config(text=det)
+        self.ris_metodo.config(text=f"u = {num(par.soglia_u)} m  ·  separazione {par.separazione_h:.0f} h  ·  "
+                               f"lambda = {num(res['lambda'])} colmi/anno  ·  xi = {num(res['xi'], 3)}  ·  "
+                               f"calibrazione {par.metodo_calibrazione}  ·  {num(res['anni'], 1)} anni")
+        avv = self._avvisi(res['log'].split('\n'))
+        self._mostra_avvisi(self.ris_avvisi, avv)
+        for wdg in self.riquadro_livelli.winfo_children():
+            wdg.destroy()
+        ttk.Label(self.riquadro_livelli, text="Tr (anni)", style="Nota.TLabel").grid(row=0, column=0, sticky='w', padx=(0, 18))
+        ttk.Label(self.riquadro_livelli, text="Hs (m)").grid(row=1, column=0, sticky='w', padx=(0, 18), pady=3)
+        ttk.Label(self.riquadro_livelli, text=f"intervallo {par.livello_confidenza:.0%}",
+                  style="Nota.TLabel").grid(row=2, column=0, sticky='w', padx=(0, 18))
+        for j, (_, r_) in enumerate(ris.iterrows(), 1):
+            ev = int(r_['Tr_anni']) == tr_ref
+            vuoto = np.isnan(r_['Hs_m'])
+            ttk.Label(self.riquadro_livelli, text=str(int(r_['Tr_anni'])), style="Nota.TLabel").grid(row=0, column=j, padx=12)
+            ttk.Label(self.riquadro_livelli, text="-" if vuoto else num(r_['Hs_m']),
+                      style="Sezione.TLabel" if ev else "TLabel").grid(row=1, column=j, padx=12)
+            ttk.Label(self.riquadro_livelli, text="" if vuoto else f"{num(r_.iloc[2])}-{num(r_.iloc[3])}",
+                      style="Nota.TLabel").grid(row=2, column=j, padx=12)
+        self.imposta_passo('estremi', 'avviso' if avv else 'fatto', f"Hs a {tr_ref} anni = {num(riga['Hs_m'])} m")
+        self.mostra('estremi')
+
+    # ---------------- varie ----------------
+
+    def apri_cartella(self):
+        c = self._cartella()
+        try:
+            if os.name == 'nt':
+                os.startfile(c)
+            else:
+                import subprocess
+                subprocess.Popen(['xdg-open', c])
+        except Exception as e:
+            messagebox.showerror("Cartella", str(e))
+
+    def apri_guida(self):
+        base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+        for c in (os.path.join(os.path.dirname(sys.executable), 'Guida_uso_Validazione_ISPRA_Estremi.md'),
+                  os.path.join(base, 'docs', 'Guida_uso_Validazione_ISPRA_Estremi.md')):
+            if os.path.exists(c):
+                try:
+                    if os.name == 'nt':
+                        os.startfile(c)
+                    else:
+                        import subprocess
+                        subprocess.Popen(['xdg-open', c])
+                    return
+                except Exception:
+                    break
+        messagebox.showinfo("Guida", "La guida d'uso e' il file Guida_uso_Validazione_ISPRA_Estremi.md "
+                            "accanto all'applicazione. La guida interna arriva nella prossima versione.")
+
+    # ---------------- lettura parametri ----------------
 
     def log(self, testo):
         self.txt.delete('1.0', tk.END); self.txt.insert(tk.END, testo)
@@ -553,8 +1071,10 @@ class App:
             fp = os.path.join(out, "validazione_grafico.png"); fig.savefig(fp, dpi=150); files.append(fp)
             self.log(testo + "\n\nFile prodotti:\n" + '\n'.join("  " + f for f in files))
             self.btn_diag.config(state='normal'); self.btn_an.config(state='normal')
+            self._dopo_validazione()
             plt.show()
         except Exception as e:
+            self.imposta_passo('validazione', 'errore', "errore: vedi registro")
             self.log(f"ERRORE IN VALIDAZIONE\n\n{e}")
             messagebox.showerror("Errore", str(e))
 
@@ -599,6 +1119,7 @@ class App:
                 t += ("\n\nNota: la diagnostica e' sull'hindcast NON calibrato. Lasciando vuota la"
                       "\nsoglia, l'analisi la sceglie da se' sulla serie calibrata.")
             self.log(t)
+            self._dopo_diagnostica(sug, nome, anni)
             d.to_csv(os.path.join(self._cartella(), "diagnostica_soglia.csv"), sep=';', decimal=',', index=False)
         except Exception as e:
             self.log(f"ERRORE\n\n{e}"); messagebox.showerror("Errore", str(e))
@@ -625,8 +1146,10 @@ class App:
             fig = figura_analisi(res, tc, hc, par)
             fig.savefig(os.path.join(out, "analisi_estremi.png"), dpi=150)
             self.log(intest + res['log'] + f"\n\nOutput salvati in: {out}")
+            self._dopo_analisi(res)
             plt.show()
         except Exception as e:
+            self.imposta_passo('estremi', 'errore', "errore: vedi registro")
             self.log(f"ERRORE IN ANALISI\n\n{e}"); messagebox.showerror("Errore", str(e))
 
     # ---------------- configurazione ----------------
@@ -660,6 +1183,7 @@ class App:
         if '_flag' in d:
             for fl, v in self.flag_vars.items():
                 v.set(1 if fl in d['_flag'] else 0)
+        self._aggiorna_badge(); self._riepilogo_colonne()
         self.log(f"Configurazione caricata da {fn}")
 
     # ---------------- ERA5 ----------------
@@ -793,7 +1317,9 @@ def autotest(percorso, caso=None):
         App._sorgente_era5()
         righe.append("sorgente era5.py incluso")
         r = tk.Tk(); r.withdraw(); App(r); r.update(); r.destroy()
-        righe.append("finestra creata")
+        righe.append(f"finestra creata, tema {'sv-ttk' if sv_ttk is not None else 'standard'}")
+        if sv_ttk is None:
+            raise RuntimeError("tema sv-ttk non incluso nell'eseguibile")
         if caso:
             cm = {'time': 'Timestamp', 'hs': 'Hm0'}
             ch = {'time': 'time', 'hs': 'swh', 'tp': 'pp1d', 'tm': 'mwp', 'dir': 'mwd'}

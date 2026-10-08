@@ -28,4 +28,7 @@ jobs:
       - name: Collaudo script ERA5
         working-directory: collaudo
         run: python collaudo_era5.py
+      - name: Collaudo interfaccia
+        working-directory: collaudo
+        run: python collaudo_gui.py
       # Il collaudo su Siniscola richiede i dati dell'utente, che non stanno nella repo.

@@ -6,4 +6,5 @@ openpyxl
 xarray
 netCDF4
 cdsapi>=0.7.7
+sv-ttk
 pyinstaller>=6.10

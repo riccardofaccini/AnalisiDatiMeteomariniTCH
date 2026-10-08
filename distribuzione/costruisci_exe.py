@@ -31,6 +31,7 @@ def main():
            '--hidden-import', 'netCDF4', '--hidden-import', 'cftime',
            '--collect-submodules', 'xarray.backends',
            '--collect-all', 'cdsapi',
+           '--collect-data', 'sv_ttk',
            '--copy-metadata', 'xarray', '--copy-metadata', 'netCDF4',
            '--hidden-import', 'matplotlib.backends.backend_tkagg',
            '--hidden-import', 'openpyxl',
