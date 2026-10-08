@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+.vscode/
+
+# dati delle stazioni (restano fuori dalla repo)
+*.csv
+*.nc
+*.xlsx
+era5_nc_files/
+
+# prodotti di ogni esecuzione
+validazione_*.txt
+validazione_grafico.png
+analisi_estremi.png
+report_analisi.txt
+download_era5.py
+*.json
+
+# dati generati dal collaudo oceanico
+collaudo/caso_oceanico/
+
+# le figure di esempio vanno tenute
+!esempi/*.png

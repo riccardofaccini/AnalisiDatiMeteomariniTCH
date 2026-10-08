@@ -1,0 +1,8 @@
+numpy
+pandas>=2.0
+scipy
+matplotlib
+openpyxl     # lettura .xlsx
+xarray       # lettura .nc (facoltativo)
+netCDF4      # lettura .nc (facoltativo)
+cdsapi       # download ERA5 (facoltativo)
