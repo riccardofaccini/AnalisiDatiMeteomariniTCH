@@ -19,7 +19,10 @@ sigma) sono calcolati e non richiesti.
 """
 
 import os
+import sys
 import json
+import queue
+import threading
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -29,6 +32,9 @@ from tkinter import ttk, filedialog, messagebox, scrolledtext
 
 import validazione_ispra as vi
 import analisi_estremi as ae
+import era5
+
+VERSIONE = "2.3"
 
 
 # ---------------------------------------------------------------------------
@@ -220,10 +226,11 @@ def figura_analisi(res, tcol, hcol, par):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("Validazione ISPRA e analisi degli estremi di moto ondoso")
+        root.title(f"Validazione ISPRA e analisi degli estremi di moto ondoso - versione {VERSIONE}")
         root.geometry("1000x860")
         self.esito = self.esito_h = None
         self.w, self.chk = {}, {}
+        self._stop_era5, self._coda_era5 = None, None
 
         nb = ttk.Notebook(root); nb.pack(fill='x', padx=10, pady=(10, 4))
         tabs = [ttk.Frame(nb) for _ in range(4)]
@@ -394,17 +401,39 @@ class App:
         self._campo(g, 'anni_min', "anni min consigliati:", "5", 2, 0)
 
     def _tab_era5(self, t):
-        g = tk.LabelFrame(t, text=" Parametri del download ", padx=8, pady=6); g.pack(fill='x', padx=12, pady=10)
+        g = tk.LabelFrame(t, text=" Parametri del download ", padx=8, pady=6); g.pack(fill='x', padx=12, pady=(10, 4))
         self._campo(g, 'era5_anno0', "Anno iniziale:", "1990", 0, 0)
         self._campo(g, 'era5_anno1', "Anno finale:", str(pd.Timestamp.today().year), 0, 2)
         self._campo(g, 'era5_raggio', "Semi-lato bbox (gradi):", "0.5", 1, 0)
+
+        g = tk.LabelFrame(t, text=" Copernicus CDS ", padx=8, pady=6); g.pack(fill='x', padx=12, pady=4)
+        tk.Label(g, text="Token personale CDS:").grid(row=0, column=0, sticky='w', padx=6, pady=2)
+        e = tk.Entry(g, width=44, show='*'); e.grid(row=0, column=1, columnspan=3, sticky='w', pady=2)
+        self.w['cds_key'] = e
+        tk.Label(g, fg='#555', text="Facoltativo: vuoto = si usa il file .cdsapirc della cartella utente. "
+                 "Non viene mai salvato nella configurazione.").grid(row=1, column=0, columnspan=4, sticky='w', padx=6)
+        tk.Label(g, text="Cartella di destinazione:").grid(row=2, column=0, sticky='w', padx=6, pady=(6, 2))
+        e = tk.Entry(g, width=44); e.grid(row=2, column=1, columnspan=2, sticky='w', pady=(6, 2))
+        self.w['era5_cartella'] = e
+        tk.Button(g, text="Sfoglia...", command=self.sfoglia_cartella_era5).grid(row=2, column=3, sticky='w', padx=4)
+        tk.Label(g, fg='#555', text="Vuoto = cartella del file di misura.").grid(row=3, column=0, columnspan=4, sticky='w', padx=6)
+
+        f = tk.Frame(t); f.pack(anchor='w', padx=12, pady=6)
+        self.btn_era5 = tk.Button(f, text="Scarica ERA5", bg='#0d47a1', fg='white',
+                                  font=('Segoe UI', 9, 'bold'), padx=10, pady=4,
+                                  command=self.scarica_era5)
+        self.btn_era5.pack(side='left', padx=(2, 6))
+        self.btn_era5_stop = tk.Button(f, text="Interrompi", state='disabled', padx=8, pady=4,
+                                       command=self.interrompi_era5)
+        self.btn_era5_stop.pack(side='left')
         tk.Label(t, justify='left', fg='#333',
-                 text="Le coordinate sono quelle del punto di griglia (scheda 1).\n\n"
+                 text="Le coordinate sono quelle del punto di griglia (scheda 1). Si usa il nodo piu'\n"
+                      "vicino con dati d'onda; nodo e distanza sono riportati nel registro.\n\n"
                       "L'anno finale deve coprire tutto il periodo di misura validato: senza\n"
                       "sovrapposizione la calibrazione e i controlli V3/V9 sono impossibili.\n\n"
-                      "Lo script estrae Hs, direzione, Tm e Tp: attivano i test V6 e V7 e\n"
-                      "permettono in futuro una calibrazione per settore direzionale."
-                 ).pack(anchor='w', padx=14, pady=8)
+                      "Prima del primo download: accettare la licenza del dataset ERA5 single levels\n"
+                      "sul sito Copernicus. Il download si puo' interrompere e riprendere."
+                 ).pack(anchor='w', padx=14, pady=4)
 
     # ---------------- lettura parametri ----------------
 
@@ -416,6 +445,14 @@ class App:
     def log(self, testo):
         self.txt.delete('1.0', tk.END); self.txt.insert(tk.END, testo)
         self.txt.see('1.0'); self.root.update()
+
+    def _accoda(self, testo):
+        self.txt.insert(tk.END, testo + "\n"); self.txt.see(tk.END)
+
+    def sfoglia_cartella_era5(self):
+        d = filedialog.askdirectory()
+        if d:
+            self.w['era5_cartella'].delete(0, tk.END); self.w['era5_cartella'].insert(0, d)
 
     def _f(self, k, default=np.nan):
         s = self.w[k].get().strip().replace(',', '.')
@@ -598,7 +635,7 @@ class App:
         fn = filedialog.asksaveasfilename(defaultextension='.json', filetypes=[("JSON", "*.json")])
         if not fn:
             return
-        d = {k: w.get() for k, w in self.w.items()}
+        d = {k: w.get() for k, w in self.w.items() if k != 'cds_key'}   # il token non si salva
         d.update({f'_chk_{k}': v.get() for k, v in self.chk.items()})
         d['_metodo'], d['_tipo_m'] = self.metodo.get(), self.tipo_m.get()
         d['_flag'] = [f for f, v in self.flag_vars.items() if v.get()]
@@ -625,203 +662,164 @@ class App:
                 v.set(1 if fl in d['_flag'] else 0)
         self.log(f"Configurazione caricata da {fn}")
 
-    def genera_script_era5(self):
+    # ---------------- ERA5 ----------------
+
+    def _par_era5(self):
+        lat, lon = self._f('lat_h'), self._f('lon_h')
+        r = self._f('era5_raggio', 0.5)
+        a0, a1 = self._i('era5_anno0', 1990), self._i('era5_anno1', pd.Timestamp.today().year)
+        if np.isnan(lat) or np.isnan(lon):
+            raise ValueError("Inserire le coordinate del punto di griglia nella scheda 1.")
+        if a1 < a0:
+            raise ValueError("L'anno finale precede quello iniziale.")
+        return lat, lon, r, a0, a1
+
+    def _cartella_era5(self):
+        c = self.w['era5_cartella'].get().strip()
+        if c:
+            return c
+        if self.w['file_m'].get().strip():
+            return self._cartella()
+        raise ValueError("Indicare la cartella di destinazione (scheda 4) o il file di misura (scheda 1).")
+
+    def scarica_era5(self, sincrono=False):
+        """Download nella cartella scelta. In background, per non bloccare la
+        finestra; sincrono=True serve ai collaudi."""
         try:
-            lat, lon = self._f('lat_h'), self._f('lon_h')
-            r = self._f('era5_raggio', 0.5)
-            a0, a1 = self._i('era5_anno0', 1990), self._i('era5_anno1',
-                                                          pd.Timestamp.today().year)
-            if np.isnan(lat) or np.isnan(lon):
-                raise ValueError("Inserire le coordinate del punto di griglia nella scheda 1.")
+            lat, lon, r, a0, a1 = self._par_era5()
+            cart = self._cartella_era5()
+            os.makedirs(cart, exist_ok=True)
         except Exception as e:
             messagebox.showerror("Errore", str(e)); return
+        chiave = self.w['cds_key'].get().strip() or None
+        self.log(f"DOWNLOAD ERA5 - nodo richiesto {lat} N {lon} E, anni {a0}-{a1}\n"
+                 f"Token: {'inserito nella scheda 4' if chiave else 'dal file .cdsapirc'}\n\n")
+        if sincrono:
+            try:
+                ris = era5.esegui(lat, lon, r, a0, a1, cart, chiave, log=self._accoda)
+                self._fine_era5(ris)
+            except Exception as e:
+                self._accoda(f"\nERRORE: {e}")
+            return
+        self._stop_era5, self._coda_era5 = threading.Event(), queue.Queue()
+        self.btn_era5.config(state='disabled'); self.btn_era5_stop.config(state='normal')
 
-        area = [round(lat + r, 2), round(lon - r, 2), round(lat - r, 2), round(lon + r, 2)]
-        script = f'''"""
-download_era5.py - generato da main_gui.py (versione 2.2)
+        def lavoro():
+            try:
+                ris = era5.esegui(lat, lon, r, a0, a1, cart, chiave,
+                                  log=lambda m: self._coda_era5.put(('log', m)), stop=self._stop_era5)
+                self._coda_era5.put(('fine', ris))
+            except Exception as e:
+                self._coda_era5.put(('errore', e))
+        threading.Thread(target=lavoro, daemon=True).start()
+        self.root.after(300, self._controlla_era5)
 
-Scarica da Copernicus le onde ERA5 (Hs, direzione media, Tm, Tp) attorno al
-punto di griglia e le salva in era5_hindcast_point.csv, pronte per la riga
-"Hindcast" della scheda 1 (colonne DATA, Hs, Dir, Tm, Tp).
-
-Prima di lanciarlo:
-  1. account su https://cds.climate.copernicus.eu e licenza del dataset
-     "ERA5 hourly data on single levels from 1940 to present" accettata in
-     fondo al modulo di download della pagina del dataset;
-  2. file .cdsapirc nella cartella utente (Windows: C:/Users/<nome>/.cdsapirc)
-     con le due righe
-         url: https://cds.climate.copernicus.eu/api
-         key: <token personale, dalla pagina del profilo CDS>
-  3. pip install "cdsapi>=0.7.7" xarray netCDF4
-
-Si puo' interrompere e rilanciare: i trimestri gia' scaricati sono saltati.
-"""
-import os, glob, zipfile, shutil
-import numpy as np
-import pandas as pd
-import xarray as xr
-
-area = {area}          # [Nord, Ovest, Sud, Est]
-point_lat, point_lon = {lat}, {lon}
-start_year, end_year = {a0}, {a1}
-
-nc_folder = "era5_nc_files"
-os.makedirs(nc_folder, exist_ok=True)
-quarters = [("q1", ["01","02","03"]), ("q2", ["04","05","06"]),
-            ("q3", ["07","08","09"]), ("q4", ["10","11","12"])]
-
-_client = None
-
-
-def client():
-    # creato solo se c'e' davvero qualcosa da scaricare
-    global _client
-    if _client is None:
-        import cdsapi
-        _client = cdsapi.Client()
-    return _client
-
-
-def scompatta(tmp, base):
-    # Il CDS puo' restituire uno zip anche chiedendo netCDF non archiviato
-    # (variabili separate per stepType): si estraggono tutti i .nc.
-    with zipfile.ZipFile(tmp) as z:
-        membri = [m for m in z.namelist() if m.endswith('.nc')]
-        for i, m in enumerate(membri):
-            with z.open(m) as src, open(f"{{base}}_{{i}}.nc", 'wb') as dst:
-                shutil.copyfileobj(src, dst)
-    os.remove(tmp)
-
-
-mancanti = []
-for year in range(start_year, end_year + 1):
-    for q, months in quarters:
-        base = os.path.join(nc_folder, f"era5_wave_{{year}}_{{q}}")
-        if glob.glob(base + "*.nc"):
-            continue
-        tmp = base + ".tmp"
-        print(f"Download {{year}} {{q.upper()}}...")
+    def _controlla_era5(self):
         try:
-            client().retrieve('reanalysis-era5-single-levels', {{
-                'product_type': ['reanalysis'],
-                'data_format': 'netcdf',
-                'download_format': 'unarchived',
-                'variable': ['significant_height_of_combined_wind_waves_and_swell',
-                             'mean_wave_direction',
-                             'mean_wave_period',
-                             'peak_wave_period'],
-                'year': [str(year)], 'month': months,
-                'day': [f"{{d:02d}}" for d in range(1, 32)],
-                'time': [f"{{h:02d}}:00" for h in range(24)],
-                'area': area,
-            }}, tmp)
-            if zipfile.is_zipfile(tmp):
-                scompatta(tmp, base)
-            else:
-                os.replace(tmp, base + ".nc")
+            while True:
+                tipo, val = self._coda_era5.get_nowait()
+                if tipo == 'log':
+                    self._accoda(val)
+                    continue
+                self.btn_era5.config(state='normal'); self.btn_era5_stop.config(state='disabled')
+                if tipo == 'fine':
+                    self._fine_era5(val)
+                else:
+                    self._accoda(f"\nERRORE: {val}")
+                    if not isinstance(val, era5.Interrotto):
+                        messagebox.showerror("Download ERA5", str(val))
+                return
+        except queue.Empty:
+            self.root.after(300, self._controlla_era5)
+
+    def interrompi_era5(self):
+        if self._stop_era5 is not None:
+            self._stop_era5.set()
+            self._accoda("Interruzione richiesta: termina il trimestre in corso, poi si ferma.")
+
+    def _fine_era5(self, ris):
+        self.w['file_h'].delete(0, tk.END); self.w['file_h'].insert(0, ris['csv'])
+        for k, v in zip(('time', 'hs', 'tp', 'tm', 'dir'), ('DATA', 'Hs', 'Tp', 'Tm', 'Dir')):
+            self.w[f'col_h_{k}'].delete(0, tk.END); self.w[f'col_h_{k}'].insert(0, v)
+        self._accoda(f"\nFile hindcast impostato nella scheda 1: {ris['csv']}\n"
+                     f"Punto di griglia nella scheda 1 NON modificato: se diverso, inserire il nodo usato "
+                     f"({ris['nodo_lat']:.3f} N, {ris['nodo_lon']:.3f} E).")
+
+    @staticmethod
+    def _sorgente_era5():
+        base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(base, 'era5.py'), encoding='utf-8') as f:
+            return f.read().split("# --- fine del modulo")[0].rstrip() + "\n"
+
+    def genera_script_era5(self):
+        """Script autonomo per chi usa Python: stesso codice del pulsante Scarica ERA5."""
+        try:
+            lat, lon, r, a0, a1 = self._par_era5()
+            cart = self._cartella_era5()
         except Exception as e:
-            mancanti.append(f"{{year}} {{q}}")
-            print(f"Errore {{year}} {{q}}: {{e}}")
-            if os.path.exists(tmp):
-                os.remove(tmp)
-
-
-def trova(nomi, *chiavi):
-    for c_ in nomi:
-        if any(k in c_.lower() for k in chiavi):
-            return c_
-    return None
-
-
-def dist_km(la1, lo1, la2, lo2):
-    p = np.pi / 180
-    a = (np.sin((la2 - la1) * p / 2) ** 2 +
-         np.cos(la1 * p) * np.cos(la2 * p) * np.sin((lo2 - lo1) * p / 2) ** 2)
-    return 2 * 6371.0 * np.arcsin(np.sqrt(a))
-
-
-files = sorted(glob.glob(os.path.join(nc_folder, "*.nc")))
-if not files:
-    raise SystemExit("Nessun file scaricato: controllare .cdsapirc e licenza del dataset.")
-
-# Scelta del nodo: il piu' vicino al punto richiesto FRA QUELLI CON DATI D'ONDA.
-# Sulla terraferma le variabili d'onda sono vuote: il nodo geometricamente piu'
-# vicino puo' non avere dati.
-v_hs = None
-for f in files:
-    with xr.open_dataset(f) as ds0:
-        v_hs = trova(list(ds0.data_vars), 'swh')
-        if v_hs is None:
-            continue
-        la_n, lo_n = trova(list(ds0.coords), 'lat'), trova(list(ds0.coords), 'lon')
-        lat_g, lon_g = np.meshgrid(ds0[la_n].values, ds0[lo_n].values, indexing='ij')
-        altre = [d for d in ds0[v_hs].dims if d not in (la_n, lo_n)]
-        valido = ds0[v_hs].notnull().any(dim=altre).transpose(la_n, lo_n).values
-        break
-if v_hs is None:
-    raise SystemExit("Nessun file contiene l'altezza d'onda (swh).")
-d_tutti = dist_km(point_lat, point_lon, lat_g, lon_g)
-d = np.where(valido, d_tutti, np.inf)
-if not np.isfinite(d).any():
-    raise SystemExit("Nessun nodo con dati d'onda nell'area: aumentare il semi-lato della bbox.")
-i, j = np.unravel_index(np.argmin(d), d.shape)
-nodo_lat, nodo_lon, nodo_km = float(lat_g[i, j]), float(lon_g[i, j]), float(d[i, j])
-i0, j0 = np.unravel_index(np.argmin(d_tutti), d_tutti.shape)
-nota_terra = "" if (i0, j0) == (i, j) else (
-    f" (il nodo piu' vicino, {{lat_g[i0, j0]:.2f}} N {{lon_g[i0, j0]:.2f}} E, non ha dati d'onda)")
-
-parti = []
-for f in files:
-    with xr.open_dataset(f) as ds:
-        if not any(trova([v], 'swh', 'mwd', 'mwp', 'pp1d') for v in ds.data_vars):
-            continue
-        parti.append(ds.sel({{la_n: nodo_lat, lo_n: nodo_lon}}, method='nearest')
-                     .to_dataframe().reset_index())
-df = pd.concat(parti, ignore_index=True)
-
-ren = {{}}
-for nome, chiavi in (('DATA', ('valid_time', 'time')),
-                     ('Hs', ('swh',)),
-                     ('Dir', ('mwd',)),
-                     ('Tm', ('mwp',)),
-                     ('Tp', ('pp1d',))):
-    c_ = trova(df.columns, *chiavi)
-    if c_:
-        ren[c_] = nome
-
-df = df[list(ren)].rename(columns=ren)
-# file separati dello stesso trimestre: una riga per istante
-df = df.groupby('DATA', as_index=False).first().dropna(subset=['Hs'])
-df = df.sort_values('DATA')
-df.to_csv("era5_hindcast_point.csv", index=False, sep=';', decimal='.')
-
-passo = df['DATA'].diff().dropna()
-buchi = int((passo > passo.mode().iloc[0]).sum()) if len(passo) else 0
-righe = [
-    f"Punto richiesto      : {{point_lat:.3f}} N  {{point_lon:.3f}} E",
-    f"Nodo ERA5 usato      : {{nodo_lat:.3f}} N  {{nodo_lon:.3f}} E, a {{nodo_km:.1f}} km{{nota_terra}}",
-    f"Record               : {{len(df)}}, {{df['DATA'].min()}} -> {{df['DATA'].max()}}",
-    f"Colonne              : {{', '.join(df.columns)}}",
-    f"Interruzioni         : {{buchi}}",
-    f"Trimestri non scaricati: {{', '.join(mancanti) or 'nessuno'}}",
-    "Nella scheda 1 inserire come punto di griglia le coordinate del nodo usato.",
-]
-with open("era5_hindcast_point_nodo.txt", 'w', encoding='utf-8') as f:
-    f.write('\\n'.join(righe) + '\\n')
-print('\\n'.join(righe))
-'''
-        fn = os.path.join(self._cartella(), "download_era5.py")
+            messagebox.showerror("Errore", str(e)); return
+        script = (self._sorgente_era5() +
+                  f"\n\nif __name__ == \"__main__\":\n"
+                  f"    # generato da main_gui.py versione {VERSIONE}; scrive nella cartella corrente\n"
+                  f"    esegui({lat}, {lon}, {r}, {a0}, {a1}, '.')\n")
+        fn = os.path.join(cart, "download_era5.py")
         with open(fn, 'w', encoding='utf-8') as f:
             f.write(script)
         messagebox.showinfo("Script generato",
-                            f"Creato:\n{fn}\n\nBounding box [N,W,S,E]: {area}\n"
+                            f"Creato:\n{fn}\n\nBounding box [N,W,S,E]: {era5.area_bbox(lat, lon, r)}\n"
                             f"Periodo: {a0} - {a1}\n\n"
                             "Requisiti e configurazione Copernicus sono scritti in testa\n"
-                            "allo script. Estrae Hs, direzione e periodi: servono ai test\n"
-                            "V6 e V7 e alla calibrazione per settore direzionale.")
+                            "allo script. Senza Python usare il pulsante Scarica ERA5.")
+
+
+def autotest(percorso, caso=None):
+    """Verifica che l'eseguibile contenga tutto il necessario (usata dalla
+    costruzione su GitHub): librerie, backend grafico, netCDF, cdsapi. Con
+    caso = cartella del caso oceanico di collaudo, esegue anche validazione e
+    analisi complete dentro l'eseguibile."""
+    import tempfile, traceback
+    righe, ok = [f"versione {VERSIONE}"], True
+    try:
+        import scipy.stats, matplotlib, xarray as xr, cdsapi  # noqa: F401
+        righe.append(f"backend grafico: {matplotlib.get_backend()}")
+        d = tempfile.mkdtemp()
+        f = os.path.join(d, 'prova.nc')
+        xr.Dataset({'swh': ('t', np.arange(3.0))}, coords={'t': [0, 1, 2]}).to_netcdf(f, engine='netcdf4')
+        with xr.open_dataset(f, engine='netcdf4') as ds:
+            assert float(ds['swh'].sum()) == 3.0
+        righe.append("netCDF: scrittura e lettura ok")
+        xi, sg, _ = ae.fit_gpd(np.random.default_rng(1).exponential(1, 200) + 2, 2)
+        righe.append(f"GPD: xi = {xi:+.3f}")
+        App._sorgente_era5()
+        righe.append("sorgente era5.py incluso")
+        r = tk.Tk(); r.withdraw(); App(r); r.update(); r.destroy()
+        righe.append("finestra creata")
+        if caso:
+            cm = {'time': 'Timestamp', 'hs': 'Hm0'}
+            ch = {'time': 'time', 'hs': 'swh', 'tp': 'pp1d', 'tm': 'mwp', 'dir': 'mwd'}
+            eh = vi.valida(carica_grezzo(os.path.join(caso, 'hindcast_3h.csv')), ch,
+                           vi.ParametriValidazione(tipo_serie='modello'))
+            rif = eh.livello2[['time', 'swh']]
+            em = vi.valida(carica_grezzo(os.path.join(caso, 'boa_30min.csv')), cm,
+                           vi.ParametriValidazione(lat=-38.5, lon=141.2), riferimento=rif)
+            h = eh.livello2[['time', 'swh']].rename(columns={'time': 'Timestamp', 'swh': 'Hm0'})
+            res = ae.analizza(em.livello2[['Timestamp', 'Hm0']], h, 'Timestamp', 'Hm0',
+                              ae.ParametriAnalisi())
+            h100 = float(res['risultati'].set_index('Tr_anni').loc[100, 'Hs_m'])
+            righe.append(f"caso oceanico: Hs100 = {h100:.2f} m (collaudo: 28.78)")
+            assert abs(h100 - 28.78) < 0.05, "Hs100 diverso dal collaudo"
+    except Exception:
+        ok = False
+        righe.append(traceback.format_exc())
+    righe.append("AUTOTEST " + ("SUPERATO" if ok else "FALLITO"))
+    with open(percorso, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(righe) + '\n')
+    return ok
 
 
 if __name__ == "__main__":
+    if len(sys.argv) >= 3 and sys.argv[1] == '--autotest':
+        sys.exit(0 if autotest(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None) else 1)
     root = tk.Tk()
     App(root)
     root.mainloop()

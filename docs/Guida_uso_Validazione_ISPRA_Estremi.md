@@ -1,6 +1,6 @@
 # Guida all'uso – Validazione ISPRA e analisi degli estremi di moto ondoso
 
-Versione del software 2.2 · redatta il 28 settembre 2026 · aggiornata l'8 ottobre 2026 · Innovazione (Technital)
+Versione del software 2.3 · redatta il 28 settembre 2026 · aggiornata l'8 ottobre 2026 · Innovazione (Technital)
 
 ## 1. A cosa serve e come si usa
 
@@ -25,13 +25,20 @@ L'ordine non è una scelta di comodo. Le linee guida ISPRA stabiliscono che i da
 
 ## 2. Installazione e avvio
 
-Il software è composto da tre file che devono stare nella stessa cartella. L'interfaccia importa gli altri due: se ne manca uno si interrompe con `ModuleNotFoundError`.
+### Applicazione autonoma (consigliata)
+
+Dalla pagina *Releases* della repo GitHub si scarica `AnalisiMeteomarina_<versione>_windows.zip`. Si scompatta in una cartella e si fa doppio clic su `AnalisiMeteomarina.exe`: non serve Python. L'eseguibile non è firmato, quindi al primo avvio Windows SmartScreen può chiedere conferma (*Ulteriori informazioni* → *Esegui comunque*). Il file `LEGGIMI.txt` nella cartella riassume avvio e flusso di lavoro. La versione è indicata nel titolo della finestra.
+
+### Avvio con Python
+
+Il software è composto da quattro file che devono stare nella stessa cartella. L'interfaccia importa gli altri: se ne manca uno si interrompe con `ModuleNotFoundError`.
 
 | File | Contenuto |
 | --- | --- |
 | `main_gui.py` | interfaccia, grafici, salvataggio della configurazione, generatore dello script ERA5 |
 | `validazione_ispra.py` | controlli di qualità V0-V9, quality flag, livelli 0-1-2, copertura temporale |
 | `analisi_estremi.py` | calibrazione dell'hindcast, POT, GPD, bootstrap, sensibilità |
+| `era5.py` | download e conversione dell'hindcast ERA5 |
 
 Servono Python 3.10 o successivo, pandas 2.0 o successivo, numpy, scipy e matplotlib. Tkinter è già incluso in Python per Windows. Per i file NetCDF serve xarray; per scaricare ERA5 servono `cdsapi` e un account Copernicus Climate Data Store.
 
@@ -73,9 +80,11 @@ Misure e modello devono essere nello stesso fuso. ERA5 è in UTC: se la boa regi
 
 ### Download dell'hindcast ERA5
 
-La scheda 4 genera `download_era5.py`, che scarica da Copernicus Hs, direzione, Tm e Tp nel punto di griglia della scheda 1. Il file prodotto ha già le colonne `DATA`, `Hs`, `Dir`, `Tm`, `Tp`, cioè i nomi predefiniti della riga hindcast.
+Il pulsante **Scarica ERA5** della scheda 4 scarica da Copernicus Hs, direzione, Tm e Tp nel punto di griglia della scheda 1 e li salva in `era5_hindcast_point.csv`, con le colonne `DATA`, `Hs`, `Dir`, `Tm`, `Tp`. Al termine il file e i nomi delle colonne vengono impostati da soli nella riga hindcast della scheda 1. Il download gira in background: la finestra resta utilizzabile e il pulsante **Interrompi** lo ferma alla fine del trimestre in corso. Rilanciandolo, i trimestri già scaricati vengono saltati.
 
-Prima di lanciarlo servono un account Copernicus CDS, la licenza del dataset ERA5 accettata dalla sua pagina, il file `.cdsapirc` con il proprio token nella cartella utente e i pacchetti `cdsapi` (0.7.7 o successivo), `xarray` e `netCDF4`: le istruzioni sono ripetute in testa allo script. Il download si può interrompere e riprendere.
+Servono un account Copernicus CDS e la licenza del dataset ERA5 accettata dalla sua pagina. Il token personale si incolla nella scheda 4, dove non viene mai salvato nella configurazione, oppure si scrive nel file `.cdsapirc` della cartella utente. La cartella di destinazione si sceglie nella scheda 4; se vuota, è quella del file di misura.
+
+Il pulsante **Script ERA5** produce invece `download_era5.py`, con lo stesso codice, per chi preferisce lanciarlo con Python: richiede i pacchetti `cdsapi` (0.7.7 o successivo), `xarray` e `netCDF4`, indicati in testa allo script.
 
 Lo script usa il nodo più vicino al punto richiesto **fra quelli con dati d'onda**: sulla terraferma le variabili d'onda sono vuote. Il nodo effettivamente usato e la sua distanza sono stampati a video e salvati in `era5_hindcast_point_nodo.txt`; sono quelle le coordinate da riportare nella scheda 1 come punto di griglia.
 
@@ -439,7 +448,9 @@ Per Siniscola, con tutti i campi automatici, la soglia scelta è 3,14 m (4,95 co
 
 ### Versione del software
 
-Questa guida descrive la versione 2.2, dell'8 ottobre 2026, che differisce dalla 2.1 del 28 settembre solo per lo script ERA5. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+Questa guida descrive la versione 2.3, dell'8 ottobre 2026, che differisce dalla 2.1 del 28 settembre per il download ERA5 e per la forma di applicazione autonoma. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+
+La 2.3 rende il software un'applicazione autonoma per Windows e porta il download ERA5 dentro la finestra (pulsante Scarica ERA5, token facoltativo, download in background); validazione e analisi sono identiche alla 2.1.
 
 La 2.2 aggiorna solo lo script ERA5 della scheda 4: richieste conformi al CDS attuale, risposte compresse, scelta di un nodo con dati d'onda, ripresa dei download. Validazione e analisi sono identiche alla 2.1.
 

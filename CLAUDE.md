@@ -22,17 +22,21 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
 - **Claude lavora solo in cloud.** Non usa il computer dell'utente (file, terminale, browser o desktop) salvo richiesta esplicita nella conversazione.
 - I dati delle stazioni non stanno nella repo: l'utente li allega alla conversazione quando servono.
 - Ambiente dell'utente: Windows, conda `geo_env`, VS Code. Il codice deve restare compatibile con Python ≥ 3.10 e pandas ≥ 2.0 (verificato anche con pandas 3).
-- Download ERA5: lo esegue l'utente con la propria chiave Copernicus CDS; Claude prepara lo script e controlla il CSV risultante.
+- Download ERA5: lo esegue l'utente con il proprio token Copernicus CDS, dall'applicazione o con lo script; Claude non usa mai il token e controlla il CSV risultante.
+- L'utente usa l'applicazione autonoma (Release su GitHub): una modifica arriva all'utente solo con una nuova versione unita su `main`.
+- Dopo modifiche a dipendenze o import, verificare che il workflow `applicazione.yml` sia verde: l'autotest avvia l'eseguibile vero ed esegue validazione e analisi complete.
 
 ## 4. Struttura della repo
 
 | Percorso | Contenuto |
 | --- | --- |
-| `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py` | i tre moduli; devono restare nella stessa cartella (la radice) |
+| `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py`, `era5.py` | i moduli; devono restare nella stessa cartella (la radice) |
+| `distribuzione/` | ricetta dell'applicazione autonoma (PyInstaller) e LEGGIMI per l'utente finale |
 | `collaudo/` | collaudi automatici; `mock_tk.py` simula Tkinter |
 | `docs/` | guida d'uso e dossier |
 | `esempi/` | figure di esempio |
 | `.github/workflows/collaudi.yml` | esegue i collaudi a ogni push e pull request |
+| `.github/workflows/applicazione.yml` | costruisce e prova l'eseguibile Windows; su `main` pubblica la Release della versione |
 | `CHANGELOG.md` | storia delle versioni |
 
 ## 5. Procedura per ogni modifica al codice
@@ -46,7 +50,7 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
 3. Se un risultato atteso cambia per una ragione voluta, aggiornare il collaudo **e** spiegare il motivo nel commit e nel CHANGELOG.
 4. Aprire una pull request verso `main` con: cosa cambia, perché, esito dei collaudi, effetti sui risultati di Siniscola se noti.
 5. Alla chiusura di una versione:
-   - aggiornare `CHANGELOG.md`;
+   - aggiornare `VERSIONE` in `main_gui.py` (determina il nome della Release) e `CHANGELOG.md`;
    - aggiornare gli MD5 in `README.md` e nella sezione 7 del dossier;
    - aggiornare le sezioni 4 e 6 del dossier e, se cambia il comportamento, la guida.
 
@@ -57,7 +61,7 @@ Documentazione e file di servizio possono andare direttamente su `main`.
 - Lingua: italiano per codice, commenti, messaggi, documenti e commit.
 - Nel codice Python apostrofo al posto delle lettere accentate (`e'`, `piu'`), come nei moduli esistenti.
 - Separatore CSV `;` e decimale `,` per i file prodotti.
-- Versioni numerate `maggiore.minore` (oggi 2.2): minore per correzioni e funzioni compatibili, maggiore se cambiano formati o flusso.
+- Versioni numerate `maggiore.minore` (oggi 2.3): minore per correzioni e funzioni compatibili, maggiore se cambiano formati o flusso.
 - Mai committare dati delle stazioni, chiavi CDS o output delle esecuzioni (vedi `.gitignore`).
 
 ## 7. Come comunicare con l'utente

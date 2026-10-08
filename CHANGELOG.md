@@ -1,5 +1,17 @@
 # Registro delle versioni
 
+## 2.3 – 8 ottobre 2026
+
+Applicazione per Windows che non richiede Python, con download ERA5 integrato. Validazione e analisi invariate (`validazione_ispra.py` e `analisi_estremi.py` identici alla 2.1).
+
+- Applicazione autonoma: cartella con `AnalisiMeteomarina.exe`, costruita su GitHub e pubblicata come Release a ogni nuova versione su `main`.
+- Scheda 4: pulsante **Scarica ERA5** che scarica e converte l'hindcast senza Python, in background con pulsante **Interrompi**; al termine imposta file e colonne hindcast nella scheda 1 (il punto di griglia non viene cambiato: il nodo usato è dichiarato nel registro).
+- Token CDS facoltativo nella scheda 4, in alternativa a `.cdsapirc`; non viene mai salvato nella configurazione.
+- Cartella di destinazione del download selezionabile.
+- Logica del download spostata nel nuovo modulo `era5.py`, usato sia dal pulsante sia dallo script generato da *Script ERA5* (stesso codice).
+- Versione mostrata nel titolo della finestra; opzione `--autotest` usata per provare l'eseguibile.
+- `collaudo_era5.py` esteso al pulsante, al passaggio del token e alla sua esclusione dalla configurazione.
+
 ## 2.2 – 8 ottobre 2026
 
 Cambia solo lo script ERA5 generato dalla scheda 4; validazione e analisi sono invariate (`validazione_ispra.py` e `analisi_estremi.py` identici alla 2.1).
