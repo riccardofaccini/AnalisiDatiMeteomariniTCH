@@ -1,5 +1,16 @@
 # Registro delle versioni
 
+## 2.2 – 8 ottobre 2026
+
+Cambia solo lo script ERA5 generato dalla scheda 4; validazione e analisi sono invariate (`validazione_ispra.py` e `analisi_estremi.py` identici alla 2.1).
+
+- Richieste conformi al CDS attuale: `download_format: unarchived`, istruzioni per `.cdsapirc` e `cdsapi>=0.7.7` in testa allo script.
+- Gestione delle risposte compresse: se il CDS restituisce uno zip, i file netCDF vengono estratti e ricomposti.
+- Scelta del nodo: il più vicino al punto richiesto fra quelli con dati d'onda; il nodo usato e la distanza sono stampati e salvati in `era5_hindcast_point_nodo.txt`.
+- Lettura file per file, senza `open_mfdataset`: non serve più `dask`.
+- Download interrotti ripresi senza file parziali; riepilogo di trimestri mancanti e interruzioni.
+- Nuovo collaudo `collaudo/collaudo_era5.py` con un CDS simulato, eseguito anche su GitHub.
+
 ## 2.1 – 28 settembre 2026
 
 - Eliminati tutti i valori legati a un sito: stagione energetica, soglie di calma e di mare formato, soglia POT, tolleranze e griglie diagnostiche sono ricavati dai dati.

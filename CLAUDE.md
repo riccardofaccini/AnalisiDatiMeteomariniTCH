@@ -41,6 +41,7 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
 2. Rilanciare i collaudi dalla cartella `collaudo`:
    - `python collaudo_sintetico.py`
    - `python collaudo_oceanico.py`
+   - `python collaudo_era5.py` (richiede xarray e netCDF4)
    - `python collaudo_siniscola.py <cartella dati>` quando l'utente fornisce i dati di Siniscola.
 3. Se un risultato atteso cambia per una ragione voluta, aggiornare il collaudo **e** spiegare il motivo nel commit e nel CHANGELOG.
 4. Aprire una pull request verso `main` con: cosa cambia, perché, esito dei collaudi, effetti sui risultati di Siniscola se noti.
@@ -54,9 +55,9 @@ Documentazione e file di servizio possono andare direttamente su `main`.
 ## 6. Convenzioni
 
 - Lingua: italiano per codice, commenti, messaggi, documenti e commit.
-- Nel codice Python solo caratteri ASCII: apostrofo al posto dell'accento (`e'`, `piu'`), come nei moduli esistenti.
+- Nel codice Python apostrofo al posto delle lettere accentate (`e'`, `piu'`), come nei moduli esistenti.
 - Separatore CSV `;` e decimale `,` per i file prodotti.
-- Versioni numerate `maggiore.minore` (oggi 2.1): minore per correzioni e funzioni compatibili, maggiore se cambiano formati o flusso.
+- Versioni numerate `maggiore.minore` (oggi 2.2): minore per correzioni e funzioni compatibili, maggiore se cambiano formati o flusso.
 - Mai committare dati delle stazioni, chiavi CDS o output delle esecuzioni (vedi `.gitignore`).
 
 ## 7. Come comunicare con l'utente

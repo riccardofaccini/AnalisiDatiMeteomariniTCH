@@ -637,11 +637,31 @@ class App:
             messagebox.showerror("Errore", str(e)); return
 
         area = [round(lat + r, 2), round(lon - r, 2), round(lat - r, 2), round(lon + r, 2)]
-        script = f'''import os, glob
-import cdsapi, xarray as xr
+        script = f'''"""
+download_era5.py - generato da main_gui.py (versione 2.2)
 
-c = cdsapi.Client()
-area = {area}          # [North, West, South, East]
+Scarica da Copernicus le onde ERA5 (Hs, direzione media, Tm, Tp) attorno al
+punto di griglia e le salva in era5_hindcast_point.csv, pronte per la riga
+"Hindcast" della scheda 1 (colonne DATA, Hs, Dir, Tm, Tp).
+
+Prima di lanciarlo:
+  1. account su https://cds.climate.copernicus.eu e licenza del dataset
+     "ERA5 hourly data on single levels from 1940 to present" accettata in
+     fondo al modulo di download della pagina del dataset;
+  2. file .cdsapirc nella cartella utente (Windows: C:/Users/<nome>/.cdsapirc)
+     con le due righe
+         url: https://cds.climate.copernicus.eu/api
+         key: <token personale, dalla pagina del profilo CDS>
+  3. pip install "cdsapi>=0.7.7" xarray netCDF4
+
+Si puo' interrompere e rilanciare: i trimestri gia' scaricati sono saltati.
+"""
+import os, glob, zipfile, shutil
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+area = {area}          # [Nord, Ovest, Sud, Est]
 point_lat, point_lon = {lat}, {lon}
 start_year, end_year = {a0}, {a1}
 
@@ -650,38 +670,114 @@ os.makedirs(nc_folder, exist_ok=True)
 quarters = [("q1", ["01","02","03"]), ("q2", ["04","05","06"]),
             ("q3", ["07","08","09"]), ("q4", ["10","11","12"])]
 
+_client = None
+
+
+def client():
+    # creato solo se c'e' davvero qualcosa da scaricare
+    global _client
+    if _client is None:
+        import cdsapi
+        _client = cdsapi.Client()
+    return _client
+
+
+def scompatta(tmp, base):
+    # Il CDS puo' restituire uno zip anche chiedendo netCDF non archiviato
+    # (variabili separate per stepType): si estraggono tutti i .nc.
+    with zipfile.ZipFile(tmp) as z:
+        membri = [m for m in z.namelist() if m.endswith('.nc')]
+        for i, m in enumerate(membri):
+            with z.open(m) as src, open(f"{{base}}_{{i}}.nc", 'wb') as dst:
+                shutil.copyfileobj(src, dst)
+    os.remove(tmp)
+
+
+mancanti = []
 for year in range(start_year, end_year + 1):
     for q, months in quarters:
-        fn = os.path.join(nc_folder, f"era5_wave_{{year}}_{{q}}.nc")
-        if os.path.exists(fn):
+        base = os.path.join(nc_folder, f"era5_wave_{{year}}_{{q}}")
+        if glob.glob(base + "*.nc"):
             continue
+        tmp = base + ".tmp"
         print(f"Download {{year}} {{q.upper()}}...")
         try:
-            c.retrieve('reanalysis-era5-single-levels', {{
-                'product_type': 'reanalysis',
+            client().retrieve('reanalysis-era5-single-levels', {{
+                'product_type': ['reanalysis'],
                 'data_format': 'netcdf',
+                'download_format': 'unarchived',
                 'variable': ['significant_height_of_combined_wind_waves_and_swell',
                              'mean_wave_direction',
                              'mean_wave_period',
                              'peak_wave_period'],
-                'year': str(year), 'month': months,
+                'year': [str(year)], 'month': months,
                 'day': [f"{{d:02d}}" for d in range(1, 32)],
                 'time': [f"{{h:02d}}:00" for h in range(24)],
                 'area': area,
-            }}, fn)
+            }}, tmp)
+            if zipfile.is_zipfile(tmp):
+                scompatta(tmp, base)
+            else:
+                os.replace(tmp, base + ".nc")
         except Exception as e:
+            mancanti.append(f"{{year}} {{q}}")
             print(f"Errore {{year}} {{q}}: {{e}}")
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
-files = sorted(glob.glob(os.path.join(nc_folder, "*.nc")))
-ds = xr.open_mfdataset(files, combine='by_coords')
-ds = ds.sel(latitude=point_lat, longitude=point_lon, method='nearest')
-df = ds.to_dataframe().reset_index()
 
-def trova(*chiavi):
-    for c_ in df.columns:
+def trova(nomi, *chiavi):
+    for c_ in nomi:
         if any(k in c_.lower() for k in chiavi):
             return c_
     return None
+
+
+def dist_km(la1, lo1, la2, lo2):
+    p = np.pi / 180
+    a = (np.sin((la2 - la1) * p / 2) ** 2 +
+         np.cos(la1 * p) * np.cos(la2 * p) * np.sin((lo2 - lo1) * p / 2) ** 2)
+    return 2 * 6371.0 * np.arcsin(np.sqrt(a))
+
+
+files = sorted(glob.glob(os.path.join(nc_folder, "*.nc")))
+if not files:
+    raise SystemExit("Nessun file scaricato: controllare .cdsapirc e licenza del dataset.")
+
+# Scelta del nodo: il piu' vicino al punto richiesto FRA QUELLI CON DATI D'ONDA.
+# Sulla terraferma le variabili d'onda sono vuote: il nodo geometricamente piu'
+# vicino puo' non avere dati.
+v_hs = None
+for f in files:
+    with xr.open_dataset(f) as ds0:
+        v_hs = trova(list(ds0.data_vars), 'swh')
+        if v_hs is None:
+            continue
+        la_n, lo_n = trova(list(ds0.coords), 'lat'), trova(list(ds0.coords), 'lon')
+        lat_g, lon_g = np.meshgrid(ds0[la_n].values, ds0[lo_n].values, indexing='ij')
+        altre = [d for d in ds0[v_hs].dims if d not in (la_n, lo_n)]
+        valido = ds0[v_hs].notnull().any(dim=altre).transpose(la_n, lo_n).values
+        break
+if v_hs is None:
+    raise SystemExit("Nessun file contiene l'altezza d'onda (swh).")
+d_tutti = dist_km(point_lat, point_lon, lat_g, lon_g)
+d = np.where(valido, d_tutti, np.inf)
+if not np.isfinite(d).any():
+    raise SystemExit("Nessun nodo con dati d'onda nell'area: aumentare il semi-lato della bbox.")
+i, j = np.unravel_index(np.argmin(d), d.shape)
+nodo_lat, nodo_lon, nodo_km = float(lat_g[i, j]), float(lon_g[i, j]), float(d[i, j])
+i0, j0 = np.unravel_index(np.argmin(d_tutti), d_tutti.shape)
+nota_terra = "" if (i0, j0) == (i, j) else (
+    f" (il nodo piu' vicino, {{lat_g[i0, j0]:.2f}} N {{lon_g[i0, j0]:.2f}} E, non ha dati d'onda)")
+
+parti = []
+for f in files:
+    with xr.open_dataset(f) as ds:
+        if not any(trova([v], 'swh', 'mwd', 'mwp', 'pp1d') for v in ds.data_vars):
+            continue
+        parti.append(ds.sel({{la_n: nodo_lat, lo_n: nodo_lon}}, method='nearest')
+                     .to_dataframe().reset_index())
+df = pd.concat(parti, ignore_index=True)
 
 ren = {{}}
 for nome, chiavi in (('DATA', ('valid_time', 'time')),
@@ -689,15 +785,30 @@ for nome, chiavi in (('DATA', ('valid_time', 'time')),
                      ('Dir', ('mwd',)),
                      ('Tm', ('mwp',)),
                      ('Tp', ('pp1d',))):
-    c_ = trova(*chiavi)
+    c_ = trova(df.columns, *chiavi)
     if c_:
         ren[c_] = nome
 
-df = df[list(ren)].rename(columns=ren).dropna(subset=['DATA', 'Hs'])
+df = df[list(ren)].rename(columns=ren)
+# file separati dello stesso trimestre: una riga per istante
+df = df.groupby('DATA', as_index=False).first().dropna(subset=['Hs'])
 df = df.sort_values('DATA')
 df.to_csv("era5_hindcast_point.csv", index=False, sep=';', decimal='.')
-print(f"Salvati {{len(df)}} record: {{df['DATA'].min()}} -> {{df['DATA'].max()}}")
-print(f"Colonne: {{list(df.columns)}}")
+
+passo = df['DATA'].diff().dropna()
+buchi = int((passo > passo.mode().iloc[0]).sum()) if len(passo) else 0
+righe = [
+    f"Punto richiesto      : {{point_lat:.3f}} N  {{point_lon:.3f}} E",
+    f"Nodo ERA5 usato      : {{nodo_lat:.3f}} N  {{nodo_lon:.3f}} E, a {{nodo_km:.1f}} km{{nota_terra}}",
+    f"Record               : {{len(df)}}, {{df['DATA'].min()}} -> {{df['DATA'].max()}}",
+    f"Colonne              : {{', '.join(df.columns)}}",
+    f"Interruzioni         : {{buchi}}",
+    f"Trimestri non scaricati: {{', '.join(mancanti) or 'nessuno'}}",
+    "Nella scheda 1 inserire come punto di griglia le coordinate del nodo usato.",
+]
+with open("era5_hindcast_point_nodo.txt", 'w', encoding='utf-8') as f:
+    f.write('\\n'.join(righe) + '\\n')
+print('\\n'.join(righe))
 '''
         fn = os.path.join(self._cartella(), "download_era5.py")
         with open(fn, 'w', encoding='utf-8') as f:
@@ -705,8 +816,9 @@ print(f"Colonne: {{list(df.columns)}}")
         messagebox.showinfo("Script generato",
                             f"Creato:\n{fn}\n\nBounding box [N,W,S,E]: {area}\n"
                             f"Periodo: {a0} - {a1}\n\n"
-                            "Lo script estrae Hs, direzione e periodi: servono ai test V7\n"
-                            "e a un'eventuale calibrazione per settore direzionale.")
+                            "Requisiti e configurazione Copernicus sono scritti in testa\n"
+                            "allo script. Estrae Hs, direzione e periodi: servono ai test\n"
+                            "V6 e V7 e alla calibrazione per settore direzionale.")
 
 
 if __name__ == "__main__":

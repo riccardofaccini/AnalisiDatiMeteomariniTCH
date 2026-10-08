@@ -1,4 +1,4 @@
-# AnalisiDatiMeteomariniTCH – v2.1
+# AnalisiDatiMeteomariniTCH – v2.2
 
 Il progetto riguarda la creazione di un toolkit che permetta il download, la validazione, l'analisi statistica degli estremi, e la consegna di risultati grafici e numerici di dati meteomarini.
 
@@ -39,11 +39,11 @@ La procedura completa è in `CLAUDE.md`. In sintesi, dal dossier:
 - dopo ogni modifica rilanciare i collaudi della cartella `collaudo`;
 - dichiarare apertamente errori e limiti.
 
-## Verifica d'integrità (v2.1)
+## Verifica d'integrità (v2.2)
 
 | File | MD5 |
 | --- | --- |
-| `main_gui.py` | `ecdd2b57dc56acc5ffe3dcd40edb37cb` |
+| `main_gui.py` | `a5e2b728df1fabd103977780b5b2dd54` |
 | `validazione_ispra.py` | `dfc0e47ac35c3bf6ab07ad6d260d32c4` |
 | `analisi_estremi.py` | `6a5a9f8857b262f70db7277923396a7c` |
 

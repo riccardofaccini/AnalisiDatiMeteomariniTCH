@@ -3,10 +3,10 @@
 | Voce | Valore |
 | --- | --- |
 | Redatto | 2 ottobre 2026 |
-| Aggiornato | 8 ottobre 2026 – prova in cloud della finestra Tkinter reale e dei collaudi (sezione 4) |
+| Aggiornato | 8 ottobre 2026 – prova in cloud (sezione 4), repo GitHub impostata, versione 2.2 dello script ERA5 |
 | Origine | conversazione su account `innovazione@technital.it`, all'interno di un progetto Claude con i documenti ISPRA/RON |
 | Ambito | solo questa conversazione (gli altri lavori dello stesso progetto, come `mareggiate.py` e l'analisi Goda, sono esclusi) |
-| Versione del software descritta | 2.1 |
+| Versione del software descritta | 2.2 (validazione e analisi invariate rispetto alla 2.1) |
 | Utente | Innovazione (Technital) – ingegneria costiera |
 
 ## 0. Come usare questo dossier
@@ -57,6 +57,7 @@ Windows, ambiente conda `geo_env` (miniforge3), VS Code con Pylance. Cartella di
 | 6 | Revisione metodologica completa | versione 2 e guida d'uso |
 | 7 | Verifica che nessun valore sia tarato su Siniscola; collaudo su un caso sintetico opposto | versione 2.1, stato attuale |
 | 8 | Nuovo account: prova in cloud della finestra Tkinter reale e dei collaudi, con le librerie più recenti | superata; codice invariato |
+| 9 | Repo GitHub `riccardofaccini/AnalisiDatiMeteomariniTCH` impostata con `CLAUDE.md` e collaudi automatici; script ERA5 adeguato al CDS attuale | versione 2.2 |
 
 ## 2. Architettura del software
 
@@ -134,6 +135,10 @@ Eseguita su Linux, senza usare il PC dell'utente. I tre moduli ricostruiti dal p
 | `collaudo_oceanico.py` | idem | 7 controlli su 7 superati; Hs₁₀₀ = 28,78 m (atteso circa 28,4) |
 | finestra Tkinter reale | Python 3.12, Tk 8.6, pandas 3.0.6, display virtuale Xvfb | le quattro schede si aprono; compilazione dei campi, Valida dati, Diagnostica soglia e Analisi estremi completati senza errori; i pulsanti 2 e 3 passano da disabilitati ad abilitati solo dopo la validazione; livelli di ritorno identici al collaudo con widget simulati |
 | `collaudo_siniscola.py` | – | non eseguito: i file dati dell'utente non erano disponibili in cloud |
+
+### Versione 2.2 dell'8 ottobre 2026
+
+Modificato solo il generatore di `download_era5.py` in `main_gui.py` (dettagli nel `CHANGELOG.md` della repo). Motivi: il CDS attuale può restituire uno zip anche chiedendo netCDF; `open_mfdataset` richiedeva `dask`, non elencato fra i requisiti; la selezione `nearest` poteva cadere su un nodo di terraferma privo di dati d'onda; un download interrotto lasciava un file parziale che veniva poi saltato. Il nuovo `collaudo_era5.py` lo verifica con un CDS simulato; i collaudi sintetico e oceanico danno gli stessi risultati della 2.1. **Il download reale da Copernicus non è ancora stato eseguito.**
 
 **Restano da provare a mano sul PC Windows:** l'aspetto della finestra con i caratteri Segoe UI e Consolas, i pulsanti *Sfoglia…*, *Carica config* e *Salva config* (aprono dialoghi di sistema, non automatizzabili su display virtuale), la comparsa delle figure con `plt.show()` e il collaudo su Siniscola.
 
@@ -221,13 +226,14 @@ Nella conversazione Hs₁₀₀ è cambiato più volte con l'evolvere del codice
 - I tre moduli devono stare nella stessa cartella. Si lanciano dalla sottocartella oppure con il percorso: `python ".\sottocartella\main_gui.py"`.
 - Gli output vengono scritti nella cartella del file di misura selezionato.
 - Il codice 2.1 gira senza modifiche anche con pandas 3 e numpy 2.5 (prova dell'8 ottobre 2026).
+- Per lo script ERA5 servono `cdsapi>=0.7.7`, `xarray`, `netCDF4` e il file `.cdsapirc` nella cartella utente (`url: https://cds.climate.copernicus.eu/api`, `key:` token personale).
 
 ## 6. Aperti e prossimi passi
 
 In ordine di priorità consigliata:
 
 1. **Collaudo della finestra Tkinter reale su Windows.** In cloud la finestra si apre e i tre pulsanti funzionano (sezione 4); restano da verificare a mano i dialoghi *Sfoglia*, *Carica/Salva config*, `plt.show()` e il collaudo su Siniscola.
-2. **Riscaricare ERA5 con la direzione.** Il generatore attuale estrae `Hs`, `Dir`, `Tm`, `Tp`, ma il CSV in uso contiene solo `Hs`. La direzione è il prerequisito del punto 3 e attiva V6 e V7 sull'hindcast.
+2. **Riscaricare ERA5 con la direzione.** Il generatore estrae `Hs`, `Dir`, `Tm`, `Tp`, ma il CSV in uso contiene solo `Hs`. La direzione è il prerequisito del punto 3 e attiva V6 e V7 sull'hindcast. Script 2.2 pronto (nodo richiesto 40,88 N / 10,45 E, 1990-2026): lo lancia l'utente con la propria chiave CDS; poi va controllato il CSV e verificato quale nodo è stato effettivamente usato.
 3. **Calibrazione per settore direzionale.** È il miglioramento più rilevante per Siniscola.
 4. **Fuso orario delle misure ISPRA** (UTC o ora locale), da accertare: incide su calibrazione e V9.
 5. **Revisione record per record dei flag 3**, con riclassificazione in 1, 4 o 5 e decisioni nel registro.
@@ -244,15 +250,17 @@ In ordine di priorità consigliata:
 
 | File | Versione | MD5 | Ruolo |
 | --- | --- | --- | --- |
-| `main_gui.py` | 2.1 | `ecdd2b57dc56acc5ffe3dcd40edb37cb` | interfaccia |
+| `main_gui.py` | 2.2 | `a5e2b728df1fabd103977780b5b2dd54` | interfaccia |
 | `validazione_ispra.py` | 2.1 | `dfc0e47ac35c3bf6ab07ad6d260d32c4` | validazione |
 | `analisi_estremi.py` | 2.1 | `6a5a9f8857b262f70db7277923396a7c` | statistica |
 | `Guida_uso_Validazione_ISPRA_Estremi.md` | rev. 25 del Claude Doc | – | guida d'uso completa |
 | `Dossier_Validazione_ISPRA_Estremi_Ondosi.md` | questo file | – | contesto e stato |
-| `collaudo/` (7 file) | 2.1 | – | collaudi automatici di regressione e generalità |
+| `collaudo/` (8 file) | 2.2 | – | collaudi automatici di regressione, generalità e script ERA5 |
 | `validazione_grafico.png`, `analisi_estremi.png` | run 2.1 su Siniscola | – | esempi di output, rigenerabili |
 
-La cartella `collaudo` contiene `LEGGIMI.md`, `_comune.py`, `mock_tk.py`, `collaudo_sintetico.py`, `collaudo_siniscola.py`, `collaudo_oceanico.py` e `genera_caso_oceanico.py`. Va posta accanto ai tre moduli.
+La cartella `collaudo` contiene `LEGGIMI.md`, `_comune.py`, `mock_tk.py`, `collaudo_sintetico.py`, `collaudo_siniscola.py`, `collaudo_oceanico.py`, `collaudo_era5.py` e `genera_caso_oceanico.py`. Va posta accanto ai tre moduli.
+
+Tutti i file sono nella repo GitHub `riccardofaccini/AnalisiDatiMeteomariniTCH`, che è la fonte di riferimento; le istruzioni di lavoro sono in `CLAUDE.md`.
 
 La guida esisteva anche come Claude Doc nell'account che verrà chiuso: il file .md ne è la copia completa. Il diagramma del flusso, che nel Doc era un widget, è ricostruito come testo.
 

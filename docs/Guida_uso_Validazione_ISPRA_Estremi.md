@@ -1,6 +1,6 @@
 # Guida all'uso – Validazione ISPRA e analisi degli estremi di moto ondoso
 
-Versione del software 2.1 · redatta il 28 settembre 2026 · esportata il 2 ottobre 2026 · Innovazione (Technital)
+Versione del software 2.2 · redatta il 28 settembre 2026 · aggiornata l'8 ottobre 2026 · Innovazione (Technital)
 
 ## 1. A cosa serve e come si usa
 
@@ -74,6 +74,10 @@ Misure e modello devono essere nello stesso fuso. ERA5 è in UTC: se la boa regi
 ### Download dell'hindcast ERA5
 
 La scheda 4 genera `download_era5.py`, che scarica da Copernicus Hs, direzione, Tm e Tp nel punto di griglia della scheda 1. Il file prodotto ha già le colonne `DATA`, `Hs`, `Dir`, `Tm`, `Tp`, cioè i nomi predefiniti della riga hindcast.
+
+Prima di lanciarlo servono un account Copernicus CDS, la licenza del dataset ERA5 accettata dalla sua pagina, il file `.cdsapirc` con il proprio token nella cartella utente e i pacchetti `cdsapi` (0.7.7 o successivo), `xarray` e `netCDF4`: le istruzioni sono ripetute in testa allo script. Il download si può interrompere e riprendere.
+
+Lo script usa il nodo più vicino al punto richiesto **fra quelli con dati d'onda**: sulla terraferma le variabili d'onda sono vuote. Il nodo effettivamente usato e la sua distanza sono stampati a video e salvati in `era5_hindcast_point_nodo.txt`; sono quelle le coordinate da riportare nella scheda 1 come punto di griglia.
 
 L'anno finale deve coprire tutto il periodo di misura. Senza sovrapposizione temporale né la calibrazione né i controlli V3 e V9 sono possibili. Come ordine di grandezza servono almeno un anno di sovrapposizione, inverno compreso, e 20-30 anni di hindcast per stime a 100 anni.
 
@@ -435,7 +439,9 @@ Per Siniscola, con tutti i campi automatici, la soglia scelta è 3,14 m (4,95 co
 
 ### Versione del software
 
-Questa guida descrive la versione 2.1, del 28 settembre 2026. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+Questa guida descrive la versione 2.2, dell'8 ottobre 2026, che differisce dalla 2.1 del 28 settembre solo per lo script ERA5. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+
+La 2.2 aggiorna solo lo script ERA5 della scheda 4: richieste conformi al CDS attuale, risposte compresse, scelta di un nodo con dati d'onda, ripresa dei download. Validazione e analisi sono identiche alla 2.1.
 
 La 2.1 elimina ogni valore legato a un sito: stagione, soglie di calma e di mare formato, soglia POT, tolleranze e griglie sono ricavate dai dati, e l'Hs massima ammessa passa da 12 a 25 m. Corregge anche la scelta automatica della soglia, che ora segue la definizione di stabilità invece di cercare il tratto più piatto.
 
