@@ -22,13 +22,16 @@ I tre moduli `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py` devono 
 | `validazione_ispra.py` | controlli V0-V9, quality flag ESEAS, livelli 0-1-2 |
 | `analisi_estremi.py` | calibrazione, POT/GPD, bootstrap, sensibilità |
 | `collaudo/` | collaudi automatici: vanno rilanciati dopo ogni modifica (vedi `collaudo/LEGGIMI.md`) |
-| `Guida_uso_Validazione_ISPRA_Estremi.md` | guida d'uso completa |
-| `Dossier_Validazione_ISPRA_Estremi_Ondosi.md` | contesto, decisioni, stato, errori da non reintrodurre, prossimi passi |
+| `docs/Guida_uso_Validazione_ISPRA_Estremi.md` | guida d'uso completa |
+| `docs/Dossier_Validazione_ISPRA_Estremi_Ondosi.md` | contesto, decisioni, stato, errori da non reintrodurre, prossimi passi |
 | `esempi/` | figure di esempio (run 2.1 su Siniscola) |
+| `CLAUDE.md` | istruzioni di lavoro sulla repo (regole, procedura per le modifiche, convenzioni) |
+| `CHANGELOG.md` | storia delle versioni |
+| `.github/workflows/collaudi.yml` | collaudi automatici su Linux e Windows a ogni push |
 
 ## Regole di sviluppo
 
-Dal dossier, vincolanti:
+La procedura completa è in `CLAUDE.md`. In sintesi, dal dossier:
 
 - nessun valore può essere tarato su un sito: ciò che dipende dal clima va ricavato dai dati, il resto va esposto in GUI;
 - la validazione precede sempre l'analisi;
