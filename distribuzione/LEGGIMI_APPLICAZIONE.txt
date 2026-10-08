@@ -1,0 +1,31 @@
+ANALISI METEOMARINA - Validazione ISPRA/RON e analisi degli estremi di moto ondoso
+==================================================================================
+
+AVVIO
+  Scompattare tutto lo zip in una cartella (per esempio Documenti\AnalisiMeteomarina)
+  e fare doppio clic su AnalisiMeteomarina.exe. Non serve installare Python.
+  Non spostare l'.exe fuori dalla sua cartella: usa i file accanto a se'.
+  Per comodita' si puo' creare un collegamento sul desktop
+  (tasto destro sull'.exe > Mostra altre opzioni > Crea collegamento).
+
+PRIMO AVVIO E ANTIVIRUS
+  L'eseguibile non e' firmato digitalmente: Windows SmartScreen puo' mostrare
+  "Windows ha protetto il PC". Scegliere "Ulteriori informazioni" > "Esegui comunque".
+  Se l'antivirus aziendale lo blocca, chiedere all'IT di autorizzare la cartella.
+
+FLUSSO DI LAVORO
+  1. Scheda 1: file delle misure, coordinate della stazione, punto di griglia ERA5.
+  2. Scheda 4 (facoltativa): "Scarica ERA5" scarica l'hindcast con Hs, direzione,
+     Tm e Tp e lo imposta da solo nella scheda 1.
+       - serve un account su https://cds.climate.copernicus.eu con la licenza del
+         dataset "ERA5 hourly data on single levels" accettata;
+       - il token personale si incolla nella scheda 4 (non viene mai salvato) oppure
+         si scrive nel file C:\Users\<nome>\.cdsapirc con le due righe
+             url: https://cds.climate.copernicus.eu/api
+             key: <token personale>
+  3. "1. VALIDA DATI", poi "2. DIAGNOSTICA SOGLIA" e "3. ANALISI ESTREMI".
+  I risultati vengono scritti nella cartella del file delle misure.
+
+DOCUMENTAZIONE
+  Guida_uso_Validazione_ISPRA_Estremi.md   guida d'uso completa (accanto all'.exe)
+  CHANGELOG.md                             novita' delle versioni

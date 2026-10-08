@@ -18,11 +18,14 @@ jobs:
         with:
           python-version: '3.12'
       - name: Dipendenze
-        run: python -m pip install numpy pandas scipy matplotlib
+        run: python -m pip install numpy pandas scipy matplotlib xarray netCDF4
       - name: Collaudo sintetico
         working-directory: collaudo
         run: python collaudo_sintetico.py
       - name: Collaudo oceanico
         working-directory: collaudo
         run: python collaudo_oceanico.py
+      - name: Collaudo script ERA5
+        working-directory: collaudo
+        run: python collaudo_era5.py
       # Il collaudo su Siniscola richiede i dati dell'utente, che non stanno nella repo.

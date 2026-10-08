@@ -1,0 +1,60 @@
+name: Applicazione Windows
+
+# Costruisce l'applicazione autonoma (cartella con .exe, zippata), la prova
+# avviando l'eseguibile vero e, su main, pubblica una Release per ogni nuova
+# versione (VERSIONE in main_gui.py).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  costruzione:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Dipendenze
+        run: python -m pip install -r distribuzione/requisiti_build.txt
+      - name: Costruzione
+        run: python distribuzione/costruisci_exe.py
+      - name: Autotest dell'eseguibile (librerie, finestra, validazione e analisi complete)
+        shell: pwsh
+        run: |
+          python collaudo/genera_caso_oceanico.py caso
+          $p = Start-Process -FilePath "dist\AnalisiMeteomarina\AnalisiMeteomarina.exe" `
+               -ArgumentList '--autotest', "$PWD\autotest.txt", "$PWD\caso" -Wait -PassThru
+          Get-Content autotest.txt
+          # esito leggibile anche dall'API di GitHub (annotazioni della costruzione)
+          Get-Content autotest.txt | Where-Object { $_ -ne '' } | ForEach-Object { Write-Output "::notice title=autotest::$_" }
+          Get-Content autotest.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
+          if ($p.ExitCode -ne 0) { exit 1 }
+      - name: Versione
+        id: ver
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path main_gui.py -Pattern '^VERSIONE = "([^"]+)"').Matches[0].Groups[1].Value
+          "versione=$v" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnalisiMeteomarina_${{ steps.ver.outputs.versione }}_windows
+          path: dist/AnalisiMeteomarina_*_windows.zip
+          retention-days: 30
+      - name: Release (solo su main, una per versione)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = "${{ steps.ver.outputs.versione }}"
+          gh release view "v$v" 2>$null
+          if ($LASTEXITCODE -eq 0) { Write-Output "Release v$v gia' presente"; exit 0 }
+          python -c "import re,sys;t=open('CHANGELOG.md',encoding='utf-8').read();m=re.search(r'^## '+re.escape(sys.argv[1])+r'\b.*?\n(.*?)(?=^## )',t,re.S|re.M);open('note.md','w',encoding='utf-8').write((m.group(1).strip() if m else '')+'\n\nScompattare lo zip e avviare AnalisiMeteomarina.exe: istruzioni in LEGGIMI.txt.')" $v
+          gh release create "v$v" (Get-Item dist/AnalisiMeteomarina_*_windows.zip).FullName --title "Analisi Meteomarina $v" --notes-file note.md

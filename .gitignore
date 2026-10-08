@@ -21,3 +21,8 @@ collaudo/caso_oceanico/
 
 # le figure di esempio vanno tenute
 !esempi/*.png
+
+# costruzione dell'applicazione
+build/
+dist/
+*.spec
