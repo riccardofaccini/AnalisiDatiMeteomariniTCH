@@ -32,6 +32,9 @@ jobs:
           $p = Start-Process -FilePath "dist\AnalisiMeteomarina\AnalisiMeteomarina.exe" `
                -ArgumentList '--autotest', "$PWD\autotest.txt", "$PWD\caso" -Wait -PassThru
           Get-Content autotest.txt
+          # esito leggibile anche dall'API di GitHub (annotazioni della costruzione)
+          Get-Content autotest.txt | Where-Object { $_ -ne '' } | ForEach-Object { Write-Output "::notice title=autotest::$_" }
+          Get-Content autotest.txt | Out-File -Append -Encoding utf8 $env:GITHUB_STEP_SUMMARY
           if ($p.ExitCode -ne 0) { exit 1 }
       - name: Versione
         id: ver

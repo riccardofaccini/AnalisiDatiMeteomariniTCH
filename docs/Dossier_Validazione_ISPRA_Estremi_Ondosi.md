@@ -69,7 +69,7 @@ Windows, ambiente conda `geo_env` (miniforge3), VS Code con Pylance. Cartella di
 | `main_gui.py` | interfaccia a quattro schede, grafici, configurazione JSON, generatore di `download_era5.py` | 715 |
 | `validazione_ispra.py` | controlli V0-V9, flag ESEAS per parametro, livelli 0-1-2, copertura e statistiche | 965 |
 | `analisi_estremi.py` | calibrazione, declustering, GPD, livelli di ritorno, bootstrap, diagnostica e sensibilità | 647 |
-| `era5.py` (dalla 2.3) | download ERA5 e conversione in CSV nel nodo con dati d'onda; usato dal pulsante e dallo script | ~190 |
+| `era5.py` (dalla 2.3) | download ERA5 e conversione in CSV nel nodo con dati d'onda; usato dal pulsante e dallo script | 211 |
 
 I due moduli di calcolo non dipendono dall'interfaccia e si possono usare da script.
 
