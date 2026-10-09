@@ -7,7 +7,7 @@ Calcoli invariati: `validazione_ispra.py`, `analisi_estremi.py` ed `era5.py` ide
 - **Descrizioni al passaggio del mouse** su ogni campo, pulsante e passo: cos'è, valore predefinito, riferimento ISPRA/RON. Una sola aperta alla volta.
 - **Icona ⓘ** accanto alle voci: apre la guida al paragrafo che le spiega.
 - **F1**: guida al paragrafo della voce sotto il mouse, altrimenti a quello della pagina aperta.
-- **Guida interna** (pulsante *Guida*): la guida d'uso dentro l'applicazione, con indice, ricerca con evidenziazione e tabelle adattate alla larghezza della finestra.
+- **Guida interna** (pulsante *Guida*): la guida d'uso dentro l'applicazione, con indice, ricerca con evidenziazione e tabelle adattate alla larghezza della finestra; ridimensionandola restano il paragrafo selezionato e la posizione di lettura.
 - Nuovo catalogo `aiuti.py`, unica fonte dei testi: genera anche la nuova appendice **13. Riferimento dei campi** della guida (`collaudo/aggiorna_appendice.py`).
 - Guida aggiornata alla nuova interfaccia (percorso a passi, pagine, impostazioni avanzate, colonne proposte, aiuti).
 - `collaudo_gui.py` verifica che ogni voce abbia una descrizione collegata, che ogni paragrafo citato esista nella guida e che l'appendice sia allineata al catalogo; l'autotest dell'eseguibile apre la guida.

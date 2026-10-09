@@ -502,12 +502,24 @@ class FinestraGuida:
         self.testo.bind('<Configure>', self._ridimensionata)
 
     def _ridimensionata(self, ev):
-        # le tabelle si reimpaginano se la larghezza cambia di molto
+        # le tabelle si reimpaginano se la larghezza cambia di molto; paragrafo
+        # selezionato e posizione di lettura restano quelli di prima
         if abs(ev.width - self._larghezza) > 80:
             self._larghezza = ev.width
             vista = self.testo.yview()[0]
+            sel = self.selezionato()
             self.carica()
+            for tit, pos, iid in self.titoli:
+                if tit == sel:
+                    self.indice.see(iid); self.indice.selection_set(iid)
+                    self.testo.tag_add('paragrafo', pos, f"{pos} lineend")
+                    break
             self.testo.yview_moveto(vista)
+
+    def selezionato(self):
+        """Titolo del paragrafo selezionato nell'indice ('' se nessuno)."""
+        s = self.indice.selection()
+        return self.indice.item(s[0], 'text') if s else ''
 
     # ---- rendering ----
 
@@ -1698,7 +1710,9 @@ def autotest(percorso, caso=None):
         a.apri_guida("V5 – Spike"); r2.update()
         g = a._guida
         assert g is not None and len(g.titoli) > 40, "guida non caricata"
-        assert g.indice.item(g.indice.selection()[0], 'text') == "V5 – Spike", "paragrafo non trovato"
+        assert g.selezionato() == "V5 – Spike", f"paragrafo selezionato: {g.selezionato()!r}"
+        g._ridimensionata(type('ev', (), {'width': g._larghezza + 200})())
+        assert g.selezionato() == "V5 – Spike", "paragrafo perso dopo il ridimensionamento"
         mancano = [k for k in aiuti.AIUTI if not a.registrati.get(k)]
         assert not mancano, f"voci senza descrizione collegata: {mancano}"
         righe.append(f"guida interna: {len(g.titoli)} paragrafi; descrizioni collegate: {len(a.registrati)}")
