@@ -13,19 +13,27 @@ PRIMO AVVIO E ANTIVIRUS
   "Windows ha protetto il PC". Scegliere "Ulteriori informazioni" > "Esegui comunque".
   Se l'antivirus aziendale lo blocca, chiedere all'IT di autorizzare la cartella.
 
-FLUSSO DI LAVORO
-  1. Scheda 1: file delle misure, coordinate della stazione, punto di griglia ERA5.
-  2. Scheda 4 (facoltativa): "Scarica ERA5" scarica l'hindcast con Hs, direzione,
-     Tm e Tp e lo imposta da solo nella scheda 1.
+AIUTO
+  Passando il mouse su una voce compare la sua descrizione. L'icona (i) e il tasto F1
+  aprono la guida dentro l'applicazione al paragrafo giusto; il pulsante "Guida"
+  in alto la apre con indice e ricerca.
+
+FLUSSO DI LAVORO (percorso a sinistra nella finestra)
+  1. Dati: file delle misure, coordinate della stazione, punto di griglia ERA5.
+     Le colonne vengono proposte leggendo i file ("Colonne..." per correggerle).
+  Scarica ERA5 (facoltativo): scarica l'hindcast con Hs, direzione, Tm e Tp e lo
+     imposta da solo nella pagina Dati.
        - serve un account su https://cds.climate.copernicus.eu con la licenza del
          dataset "ERA5 hourly data on single levels" accettata;
-       - il token personale si incolla nella scheda 4 (non viene mai salvato) oppure
+       - il token personale si incolla nella pagina Scarica ERA5 (mai salvato) oppure
          si scrive nel file C:\Users\<nome>\.cdsapirc con le due righe
              url: https://cds.climate.copernicus.eu/api
              key: <token personale>
-  3. "1. VALIDA DATI", poi "2. DIAGNOSTICA SOGLIA" e "3. ANALISI ESTREMI".
+  2. Validazione: "Valida i dati". Poi 3. Soglia ("Esegui la diagnostica") e
+     4. Estremi ("Esegui l'analisi"), attivi solo dopo la validazione.
+  Le soglie di dettaglio sono in "Impostazioni avanzate..." in fondo a ogni pagina.
   I risultati vengono scritti nella cartella del file delle misure.
 
 DOCUMENTAZIONE
-  Guida_uso_Validazione_ISPRA_Estremi.md   guida d'uso completa (accanto all'.exe)
+  Guida_uso_Validazione_ISPRA_Estremi.md   guida d'uso completa (anche dentro l'app: F1)
   CHANGELOG.md                             novita' delle versioni

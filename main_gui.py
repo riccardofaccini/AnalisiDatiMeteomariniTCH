@@ -19,6 +19,7 @@ sigma) sono calcolati e non richiesti.
 """
 
 import os
+import re
 import sys
 import json
 import queue
@@ -34,8 +35,9 @@ from tkinter import font as tkfont
 import validazione_ispra as vi
 import analisi_estremi as ae
 import era5
+import aiuti
 
-VERSIONE = "2.4a1"   # anteprima: interfaccia nuova, fase 1 di 3
+VERSIONE = "2.4a2"   # anteprima: interfaccia nuova, fase 2 di 3
 
 
 # ---------------------------------------------------------------------------
@@ -360,6 +362,306 @@ def riconosci_colonne(nomi):
 
 
 # ---------------------------------------------------------------------------
+# aiuti: descrizioni al passaggio del mouse e guida interna
+# ---------------------------------------------------------------------------
+
+def percorso_guida():
+    """La guida d'uso: dentro l'eseguibile, accanto a esso o nella repo."""
+    base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+    for c in (os.path.join(base, 'docs', 'Guida_uso_Validazione_ISPRA_Estremi.md'),
+              os.path.join(os.path.dirname(sys.executable), 'Guida_uso_Validazione_ISPRA_Estremi.md')):
+        if os.path.exists(c):
+            return c
+    return None
+
+
+class Suggerimento:
+    """Riquadro con la descrizione di una voce, dopo mezzo secondo sul widget."""
+    RITARDO_MS = 500
+
+    def __init__(self, widget, chiave, app):
+        self.widget, self.chiave, self.app = widget, chiave, app
+        self._attesa = self._finestra = None
+        widget.bind('<Enter>', self._entra, add='+')
+        widget.bind('<Leave>', self._esci, add='+')
+        widget.bind('<ButtonPress>', self._esci, add='+')
+
+    def _entra(self, _ev=None):
+        self.app._sotto_mouse = self.chiave
+        self._annulla()
+        self._attesa = self.widget.after(self.RITARDO_MS, self._mostra)
+
+    def _esci(self, _ev=None):
+        if self.app._sotto_mouse == self.chiave:
+            self.app._sotto_mouse = None
+        self._annulla()
+        if getattr(self.app, '_suggerimento_attivo', None) is self:
+            self.app._suggerimento_attivo = None
+        if self._finestra is not None:
+            self._finestra.destroy(); self._finestra = None
+
+    def _annulla(self):
+        if self._attesa is not None:
+            self.widget.after_cancel(self._attesa); self._attesa = None
+
+    def _mostra(self):
+        self._attesa = None
+        prec = getattr(self.app, '_suggerimento_attivo', None)
+        if prec is not None and prec is not self:
+            prec._esci()                       # una sola descrizione aperta alla volta
+        self.app._suggerimento_attivo = self
+        titolo, testo, _, rif = aiuti.voce(self.chiave)
+        predef = self.app.predefinito(self.chiave)
+        piede = "  ·  ".join(x for x in (f"Predefinito: {predef}" if predef else "",
+                                        f"Riferimento: {rif}" if rif else "") if x)
+        t = self._finestra = tk.Toplevel(self.widget)
+        t.wm_overrideredirect(True)
+        try:
+            t.attributes('-topmost', True)
+        except Exception:
+            pass
+        sf = '#2b2b2b'
+        fr = tk.Frame(t, bg=sf, padx=12, pady=9); fr.pack()
+        tk.Label(fr, text=titolo, bg=sf, fg='white', font=(CARATTERE, 10, 'bold'),
+                 justify='left').pack(anchor='w')
+        tk.Label(fr, text=testo, bg=sf, fg='#e6e6e6', font=(CARATTERE, 9), justify='left',
+                 wraplength=380).pack(anchor='w', pady=(3, 0))
+        if piede:
+            tk.Label(fr, text=piede, bg=sf, fg='#c8c8c8', font=(CARATTERE, 9),
+                     justify='left', wraplength=380).pack(anchor='w', pady=(4, 0))
+        tk.Label(fr, text="F1: apri la guida a questo paragrafo", bg=sf, fg='#9ccfff',
+                 font=(CARATTERE, 9)).pack(anchor='w', pady=(6, 0))
+        t.update_idletasks()
+        x = self.widget.winfo_rootx()
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        sw, sh = t.winfo_screenwidth(), t.winfo_screenheight()
+        w, h = t.winfo_reqwidth(), t.winfo_reqheight()
+        if x + w > sw - 8:
+            x = max(8, sw - w - 8)
+        if y + h > sh - 8:
+            y = max(8, self.widget.winfo_rooty() - h - 6)
+        t.wm_geometry(f"+{x}+{y}")
+
+
+class FinestraGuida:
+    """Visualizzatore della guida d'uso (Markdown) con indice, ricerca e collegamenti."""
+
+    def _caratteri_riga(self):
+        """Caratteri a spaziatura fissa che entrano in una riga del testo."""
+        try:
+            px = self.testo.winfo_width()
+            px = px if px > 200 else 700
+            car = tkfont.Font(font=('Consolas', 9)).measure('0') or 7
+            return int((px - 60) / car) - 4
+        except Exception:
+            return 96
+
+    def __init__(self, root):
+        self.w = tk.Toplevel(root)
+        self.w.title("Guida - Analisi Meteomarina")
+        self.w.geometry("1080x720")
+        self.w.protocol("WM_DELETE_WINDOW", self.w.withdraw)
+        barra = ttk.Frame(self.w, padding=(14, 10)); barra.pack(fill='x')
+        ttk.Label(barra, text="Guida all'uso", style="Sezione.TLabel").pack(side='left')
+        self.esito = ttk.Label(barra, text="", style="Nota.TLabel"); self.esito.pack(side='right', padx=(8, 0))
+        ttk.Button(barra, text="Successivo", command=self.successivo).pack(side='right', padx=(6, 0))
+        self.cerca = ttk.Entry(barra, width=30); self.cerca.pack(side='right')
+        self.cerca.bind('<Return>', lambda e: self.trova())
+        ttk.Label(barra, text="Cerca  ").pack(side='right')
+        pan = ttk.PanedWindow(self.w, orient='horizontal'); pan.pack(fill='both', expand=True, padx=14, pady=(0, 14))
+        sx = ttk.Frame(pan); pan.add(sx, weight=1)
+        self.indice = ttk.Treeview(sx, show='tree', selectmode='browse')
+        self.indice.column('#0', width=300)
+        self.indice.pack(fill='both', expand=True)
+        self.indice.bind('<<TreeviewSelect>>', self._da_indice)
+        dx = ttk.Frame(pan); pan.add(dx, weight=3)
+        self._larghezza = 0
+        self.testo = tk.Text(dx, wrap='word', font=(CARATTERE, 10), relief='flat', padx=20, pady=12,
+                             spacing1=2, spacing3=4, cursor='arrow')
+        sb = ttk.Scrollbar(dx, command=self.testo.yview); sb.pack(side='right', fill='y')
+        self.testo.configure(yscrollcommand=sb.set); self.testo.pack(fill='both', expand=True)
+        t = self.testo
+        t.tag_configure('h1', font=(CARATTERE, 18, 'bold'), spacing1=6, spacing3=10)
+        t.tag_configure('h2', font=(CARATTERE, 15, 'bold'), spacing1=16, spacing3=8)
+        t.tag_configure('h3', font=(CARATTERE, 12, 'bold'), spacing1=12, spacing3=4)
+        t.tag_configure('b', font=(CARATTERE, 10, 'bold'))
+        t.tag_configure('i', font=(CARATTERE, 10, 'italic'))
+        t.tag_configure('code', font=('Consolas', 9), background='#f3f3f3')
+        t.tag_configure('blocco', font=('Consolas', 9), background='#f6f6f6', lmargin1=12, lmargin2=12)
+        t.tag_configure('punto', lmargin1=14, lmargin2=30)
+        t.tag_configure('tab_testa', font=('Consolas', 9, 'bold'), lmargin1=6, lmargin2=6, wrap='none')
+        t.tag_configure('tab', font=('Consolas', 9), lmargin1=6, lmargin2=6, wrap='none')
+        t.tag_configure('trovato', background='#fff1a8')
+        t.tag_configure('attuale', background='#ffb84d')
+        t.tag_configure('paragrafo', background='#e8f1fb')
+        self.titoli = []          # (testo del titolo, indice nel testo, id nell'indice)
+        self._risultati, self._pos = [], -1
+        self.w.update_idletasks()
+        self.carica()
+        self._larghezza = self.testo.winfo_width()
+        self.testo.bind('<Configure>', self._ridimensionata)
+
+    def _ridimensionata(self, ev):
+        # le tabelle si reimpaginano se la larghezza cambia di molto
+        if abs(ev.width - self._larghezza) > 80:
+            self._larghezza = ev.width
+            vista = self.testo.yview()[0]
+            self.carica()
+            self.testo.yview_moveto(vista)
+
+    # ---- rendering ----
+
+    def _inline(self, riga, tag_base=()):
+        pezzi = re.split(r'(\*\*.+?\*\*|`[^`]+`|\*[^*\s][^*]*\*)', riga)
+        for p in pezzi:
+            if not p:
+                continue
+            if p.startswith('**') and p.endswith('**'):
+                self.testo.insert('end', p[2:-2], tag_base + ('b',))
+            elif p.startswith('`') and p.endswith('`'):
+                self.testo.insert('end', p[1:-1], tag_base + ('code',))
+            elif p.startswith('*') and p.endswith('*') and len(p) > 2:
+                self.testo.insert('end', p[1:-1], tag_base + ('i',))
+            else:
+                self.testo.insert('end', p, tag_base)
+
+    def _tabella(self, righe):
+        celle = [[c.strip().replace('**', '').replace('`', '') for c in r.strip().strip('|').split('|')]
+                 for r in righe if not re.match(r'^\s*\|?\s*:?-{3,}', r)]
+        n = max(len(r) for r in celle)
+        larg = [max(len(r[j]) if j < len(r) else 0 for r in celle) for j in range(n)]
+        # ripartizione "a livello d'acqua": le colonne corte restano intere, lo spazio
+        # residuo e' diviso in parti uguali fra quelle lunghe
+        disponibili = max(40, self._caratteri_riga() - 2 * (n - 1))
+        if sum(larg) > disponibili:
+            restanti, spazio = sorted(range(n), key=lambda j: larg[j]), disponibili
+            while restanti:
+                quota = spazio // len(restanti)
+                j = restanti[0]
+                if larg[j] <= quota:
+                    spazio -= larg[j]; restanti.pop(0)
+                else:                       # peso ~ radice della lunghezza dei testi
+                    peso = {j: larg[j] ** 0.5 for j in restanti}
+                    tot = sum(peso.values())
+                    for j in restanti:
+                        parola = max((len(x) for r in celle if j < len(r) for x in r[j].split()), default=6)
+                        larg[j] = max(min(parola, 18), int(spazio * peso[j] / tot))
+                    break
+        import textwrap
+        for i, r in enumerate(celle):
+            col = [textwrap.wrap(r[j] if j < len(r) else '', larg[j]) or [''] for j in range(n)]
+            for k in range(max(len(c) for c in col)):
+                linea = '  '.join((c[k] if k < len(c) else '').ljust(larg[j]) for j, c in enumerate(col))
+                self.testo.insert('end', linea.rstrip() + '\n', ('tab_testa',) if i == 0 else ('tab',))
+            if i == 0:
+                self.testo.insert('end', '  '.join('-' * l for l in larg) + '\n', ('tab',))
+        self.testo.insert('end', '\n')
+
+    def carica(self):
+        t = self.testo
+        t.configure(state='normal'); t.delete('1.0', 'end')
+        for it in self.indice.get_children():
+            self.indice.delete(it)
+        self.titoli = []
+        p = percorso_guida()
+        if p is None:
+            t.insert('end', "Guida non trovata accanto all'applicazione.")
+            t.configure(state='disabled'); return
+        righe = open(p, encoding='utf-8').read().split('\n')
+        padre, i, tab, blocco = '', 0, [], None
+        while i < len(righe):
+            r = righe[i]
+            if blocco is not None:
+                if r.startswith('```'):
+                    t.insert('end', '\n'); blocco = None
+                else:
+                    t.insert('end', r + '\n', ('blocco',))
+                i += 1; continue
+            if r.startswith('```'):
+                blocco = r[3:]; i += 1; continue
+            if r.lstrip().startswith('|'):
+                tab.append(r); i += 1
+                if i >= len(righe) or not righe[i].lstrip().startswith('|'):
+                    self._tabella(tab); tab = []
+                continue
+            m = re.match(r'^(#{1,3}) (.+)$', r)
+            if m:
+                liv, tit = len(m.group(1)), m.group(2).strip()
+                pos = t.index('end-1c')
+                t.insert('end', tit + '\n', (f'h{liv}',))
+                if liv == 2:
+                    padre = self.indice.insert('', 'end', text=tit)
+                    self.titoli.append((tit, pos, padre))
+                elif liv == 3:
+                    iid = self.indice.insert(padre, 'end', text=tit)
+                    self.titoli.append((tit, pos, iid))
+            elif re.match(r'^\s*([-*]|\d+\.)\s+', r):
+                m = re.match(r'^\s*([-*]|\d+\.)\s+(.*)$', r)
+                segno = '•' if m.group(1) in '-*' else m.group(1)
+                t.insert('end', f"{segno}  ", ('punto',)); self._inline(m.group(2), ('punto',))
+                t.insert('end', '\n', ('punto',))
+            elif r.startswith('>'):
+                self._inline(r.lstrip('> '), ('i',)); t.insert('end', '\n')
+            elif r.strip():
+                self._inline(r); t.insert('end', '\n')
+            else:
+                t.insert('end', '\n')
+            i += 1
+        t.configure(state='disabled')
+
+    # ---- navigazione ----
+
+    def vai(self, paragrafo):
+        """Mostra il paragrafo il cui titolo contiene il testo indicato."""
+        cerca = (paragrafo or '').lower()
+        for tit, pos, iid in self.titoli:
+            if cerca and cerca in tit.lower():
+                self.testo.tag_remove('paragrafo', '1.0', 'end')
+                self.testo.tag_add('paragrafo', pos, f"{pos} lineend")
+                self.testo.see('end'); self.testo.see(pos)
+                self.indice.see(iid)
+                self.indice.selection_set(iid)
+                return True
+        return False
+
+    def _da_indice(self, _ev=None):
+        sel = self.indice.selection()
+        for tit, pos, iid in self.titoli:
+            if sel and iid == sel[0]:
+                self.testo.see('end'); self.testo.see(pos)
+                return
+
+    def trova(self):
+        t, parola = self.testo, self.cerca.get().strip()
+        t.tag_remove('trovato', '1.0', 'end'); t.tag_remove('attuale', '1.0', 'end')
+        self._risultati, self._pos = [], -1
+        if not parola:
+            self.esito.config(text=""); return
+        i = '1.0'
+        while True:
+            i = t.search(parola, i, 'end', nocase=True)
+            if not i:
+                break
+            fine = f"{i}+{len(parola)}c"
+            t.tag_add('trovato', i, fine); self._risultati.append((i, fine)); i = fine
+        self.esito.config(text=f"{len(self._risultati)} risultati" if self._risultati else "nessun risultato")
+        self.successivo()
+
+    def successivo(self):
+        if not self._risultati:
+            return
+        self.testo.tag_remove('attuale', '1.0', 'end')
+        self._pos = (self._pos + 1) % len(self._risultati)
+        a, b = self._risultati[self._pos]
+        self.testo.tag_add('attuale', a, b); self.testo.see(a)
+        self.esito.config(text=f"{self._pos + 1} di {len(self._risultati)}")
+
+    def mostra(self, paragrafo=None):
+        self.w.deiconify(); self.w.lift()
+        if paragrafo:
+            self.vai(paragrafo)
+
+# ---------------------------------------------------------------------------
 # GUI
 # ---------------------------------------------------------------------------
 
@@ -376,6 +678,7 @@ class App:
         self.w, self.chk, self.predef = {}, {}, {}
         self._stop_era5, self._coda_era5 = None, None
         self.finestre, self.badge, self.pagine, self.btn_passo, self.stato_passo = {}, {}, {}, {}, {}
+        self.registrati, self._sotto_mouse, self._guida = {}, None, None
         self._stile()
 
         self._intestazione()
@@ -404,6 +707,10 @@ class App:
                  "dei controlli di livello 1, mai direttamente dal dato grezzo.\n")
         self.mostra('dati')
         self._aggiorna_badge()
+        try:
+            root.bind_all('<F1>', self.f1)
+        except Exception:
+            pass
 
     # ---------------- stile e cornice ----------------
 
@@ -426,6 +733,7 @@ class App:
         st.configure("Sezione.TLabel", font=(CARATTERE, 11, "bold"))
         st.configure("Grande.TLabel", font=(CARATTERE, 28, "bold"), foreground=COLORE['accento'])
         st.configure("Modificato.TLabel", font=(CARATTERE, 9), foreground=COLORE['giallo'])
+        st.configure("Info.TLabel", font=(CARATTERE, 10), foreground=COLORE['accento'])
         try:
             self.sfondo = st.lookup('TFrame', 'background') or None
         except Exception:
@@ -436,9 +744,11 @@ class App:
         ttk.Label(t, text="Analisi Meteomarina", style="Titolo.TLabel").pack(side='left')
         self.lbl_sotto = ttk.Label(t, text=f"   versione {VERSIONE}", style="Sotto.TLabel")
         self.lbl_sotto.pack(side='left', pady=(6, 0))
-        ttk.Button(t, text="Guida", command=self.apri_guida).pack(side='right', padx=4)
-        ttk.Button(t, text="Salva config", command=self.salva_config).pack(side='right', padx=4)
-        ttk.Button(t, text="Apri config", command=self.carica_config).pack(side='right', padx=4)
+        for testo, cmd, k in (("Guida  (F1)", lambda: self.apri_guida(aiuti.PAGINA.get(self.passo_attivo.get())), 'btn_guida'),
+                              ("Salva config", self.salva_config, 'btn_salva_config'),
+                              ("Apri config", self.carica_config, 'btn_apri_config')):
+            b = ttk.Button(t, text=testo, command=cmd); b.pack(side='right', padx=4)
+            self._aiuto(k, b)
         ttk.Separator(self.root).pack(fill='x')
 
     def _barra_passi(self, corpo):
@@ -464,6 +774,7 @@ class App:
         b = ttk.Radiobutton(f, text=testo, variable=self.passo_attivo, value=chiave,
                             style="Toggle.TButton", command=lambda k=chiave: self.mostra(k))
         b.pack(side='left', fill='x', expand=True)
+        self._aiuto('passo_' + chiave, b)
         nota = ttk.Label(lato, text="", style="Nota.TLabel", wraplength=180)
         nota.pack(anchor='w', padx=(40, 0))
         self.btn_passo[chiave] = b
@@ -488,6 +799,48 @@ class App:
 
     # ---------------- mattoni ----------------
 
+    def _aiuto(self, chiave, *widgets):
+        """Collega la descrizione del catalogo ai widget indicati."""
+        if chiave not in aiuti.AIUTI:
+            raise KeyError(f"voce senza descrizione nel catalogo aiuti: {chiave}")
+        self.registrati.setdefault(chiave, [])
+        for w in widgets:
+            if w is None:
+                continue
+            self.registrati[chiave].append(w)
+            Suggerimento(w, chiave, self)
+        return widgets[0] if widgets else None
+
+    def _icona(self, parent, chiave):
+        """Icona i: al clic apre la guida al paragrafo della voce."""
+        i = ttk.Label(parent, text=" \u24d8", style="Info.TLabel", cursor='hand2')
+        i.bind('<Button-1>', lambda e: self.apri_guida(aiuti.AIUTI[chiave][2]))
+        return i
+
+    def predefinito(self, chiave):
+        """Valore predefinito da mostrare (descrizioni e appendice della guida); '' se non ha senso."""
+        if chiave in aiuti.VUOTO and self.predef.get(chiave, "") == "":
+            return aiuti.accenta("vuoto = " + aiuti.VUOTO[chiave])
+        if self.predef.get(chiave):
+            return '; '.join(x.strip().replace('.', ',') for x in str(self.predef[chiave]).split(','))
+        if ('?' + chiave) in self.predef:
+            return "sì" if self.predef['?' + chiave] else "no"
+        return {'tipo_m': "strumento", 'metodo': "qmap", 'flag_1': "ammesso", 'flag_2': "ammesso",
+                'flag_3': "escluso", 'flag_5': "ammesso", 'era5_anno1': "anno in corso"}.get(chiave, "")
+
+    def f1(self, _ev=None):
+        """Guida al paragrafo della voce sotto il mouse, o di quella attiva, o della pagina."""
+        chiave = self._sotto_mouse
+        if chiave is None:
+            try:
+                fuoco = self.root.focus_get()
+                chiave = next((k for k, ws in self.registrati.items() if fuoco in ws), None)
+            except Exception:
+                chiave = None
+        par = aiuti.AIUTI[chiave][2] if chiave else aiuti.PAGINA.get(self.passo_attivo.get())
+        self.apri_guida(par)
+        return 'break'
+
     def _titolo(self, p, titolo, sotto):
         ttk.Label(p, text=titolo, style="Pagina.TLabel").pack(anchor='w')
         ttk.Label(p, text=sotto, style="Sotto.TLabel").pack(anchor='w', pady=(0, 10))
@@ -500,29 +853,37 @@ class App:
     def _campo(self, parent, chiave, etichetta, default, r, c, larghezza=14, valori=None):
         """Etichetta sopra la casella. Restituisce la casella."""
         f = ttk.Frame(parent); f.grid(row=r, column=c, sticky='w', padx=(0, 24), pady=4)
-        ttk.Label(f, text=etichetta).pack(anchor='w')
+        testa = ttk.Frame(f); testa.pack(anchor='w')
+        lab = ttk.Label(testa, text=etichetta); lab.pack(side='left')
+        ic = self._icona(testa, chiave); ic.pack(side='left')
         e = (ttk.Combobox(f, width=larghezza, values=valori) if valori is not None
              else ttk.Entry(f, width=larghezza))
         e.insert(0, str(default))
         e.pack(anchor='w', pady=(2, 0))
+        self._aiuto(chiave, lab, e, ic)
         self.w[chiave] = e
         self.predef[chiave] = str(default)
         return e
 
     def _spunta(self, parent, chiave, etichetta, default, r, c, span=2):
         v = tk.IntVar(value=1 if default else 0)
-        ttk.Checkbutton(parent, text=etichetta, variable=v).grid(row=r, column=c, columnspan=span,
-                                                                 sticky='w', pady=4)
+        cb = ttk.Checkbutton(parent, text=etichetta, variable=v)
+        cb.grid(row=r, column=c, columnspan=span, sticky='w', pady=4)
+        self._aiuto(chiave, cb)
         self.chk[chiave] = v
         self.predef['?' + chiave] = 1 if default else 0
 
-    def _piede(self, p, chiave_avanzate, testo_primario, comando, stato='normal'):
+    def _piede(self, p, chiave_avanzate, testo_primario, comando, stato='normal', aiuto=None):
         f = ttk.Frame(p); f.pack(fill='x', side='bottom', pady=(8, 0))
         b = ttk.Button(f, text=testo_primario, style="Accent.TButton", command=comando, state=stato)
         b.pack(side='right')
+        if aiuto:
+            self._aiuto(aiuto, b)
         if chiave_avanzate:
-            ttk.Button(f, text="Impostazioni avanzate...",
-                       command=lambda: self.apri_avanzate(chiave_avanzate)).pack(side='left')
+            ba = ttk.Button(f, text="Impostazioni avanzate...",
+                            command=lambda: self.apri_avanzate(chiave_avanzate))
+            ba.pack(side='left')
+            self._aiuto('btn_avanzate', ba)
             self.badge[chiave_avanzate] = ttk.Label(f, text="", style="Nota.TLabel")
             self.badge[chiave_avanzate].pack(side='left', padx=10)
         return f, b
@@ -559,21 +920,26 @@ class App:
             e = self._campo(r, k, etic, "", i, 0, 74)
             e.bind('<FocusOut>', lambda ev, k=k: self.riconosci(k))
             e.bind('<Return>', lambda ev, k=k: self.riconosci(k))
-            ttk.Button(r, text="Sfoglia...", command=lambda k=k: self.sfoglia_file(k)).grid(
-                row=i, column=1, sticky='sw', pady=4)
+            b = ttk.Button(r, text="Sfoglia...", command=lambda k=k: self.sfoglia_file(k))
+            b.grid(row=i, column=1, sticky='sw', pady=4)
+            self._aiuto('sfoglia', b)
         f = ttk.Frame(r); f.grid(row=2, column=0, columnspan=2, sticky='we', pady=(6, 0))
         self.lbl_colonne = ttk.Label(f, text="", style="Nota.TLabel", justify='left')
         self.lbl_colonne.pack(side='left')
-        ttk.Button(f, text="Colonne...", command=lambda: self.apri_avanzate('colonne')).pack(side='right')
+        b = ttk.Button(f, text="Colonne...", command=lambda: self.apri_avanzate('colonne')); b.pack(side='right')
+        self._aiuto('btn_colonne', b)
 
         r = self._riquadro(p, "Stazione di misura")
         self._campo(r, 'stazione', "Nome o codice", "", 0, 0, 24)
         self._campo(r, 'operatore', "Operatore", "", 0, 1, 24)
         f = ttk.Frame(r); f.grid(row=0, column=2, sticky='w', pady=4)
-        ttk.Label(f, text="Tipo di serie").pack(anchor='w')
+        testa = ttk.Frame(f); testa.pack(anchor='w')
+        lab = ttk.Label(testa, text="Tipo di serie"); lab.pack(side='left')
+        ic = self._icona(testa, 'tipo_m'); ic.pack(side='left')
         self.tipo_m = tk.StringVar(value='strumento')
-        ttk.Combobox(f, textvariable=self.tipo_m, width=14, state='readonly',
-                     values=('strumento', 'modello')).pack(anchor='w', pady=(2, 0))
+        cb = ttk.Combobox(f, textvariable=self.tipo_m, width=14, state='readonly', values=('strumento', 'modello'))
+        cb.pack(anchor='w', pady=(2, 0))
+        self._aiuto('tipo_m', lab, cb, ic)
         self._campo(r, 'lat', "Latitudine (gradi N)", "", 1, 0, 12)
         self._campo(r, 'lon', "Longitudine (gradi E)", "", 1, 1, 12)
         self._campo(r, 'profondita', "Fondale (m) - vuoto in acque profonde", "", 1, 2, 12)
@@ -585,7 +951,7 @@ class App:
                   "che rappresenta il largo.", style="Nota.TLabel", justify='left').grid(
             row=0, column=2, sticky='w', padx=(10, 0))
         self._finestra_colonne()
-        self._piede(p, 'dati', "Valida i dati  →", self.esegui_validazione)
+        self._piede(p, 'dati', "Valida i dati  →", self.esegui_validazione, aiuto='btn_valida')
 
     def _finestra_colonne(self):
         """Nomi delle colonne: proposti leggendo l'intestazione dei file."""
@@ -601,6 +967,7 @@ class App:
             for j, (k, d) in enumerate(zip(('time', 'hs', 'tp', 'tm', 'dir'), dflt)):
                 e = ttk.Combobox(w.corpo, width=13, values=[])
                 e.insert(0, d); e.grid(row=i + 3, column=j + 1, padx=4, pady=4)
+                self._aiuto(f'col_{pref}_{k}', e)
                 self.w[f'col_{pref}_{k}'] = e
                 self.predef[f'col_{pref}_{k}'] = d
 
@@ -614,12 +981,14 @@ class App:
         self.flag_vars = {}
         for fl in (1, 2, 3, 5):
             v = tk.IntVar(value=1 if fl in (1, 2, 5) else 0)
-            ttk.Checkbutton(f, text=f"{fl}  {vi.QC_FLAGS[fl]}", variable=v).pack(side='left', padx=(0, 16))
+            cb = ttk.Checkbutton(f, text=f"{fl}  {vi.QC_FLAGS[fl]}", variable=v)
+            cb.pack(side='left', padx=(0, 16))
+            self._aiuto(f'flag_{fl}', cb)
             self.flag_vars[fl] = v
         ttk.Label(r, text="Il flag 3 (dubbio) va ammesso solo dopo aver verificato i candidati sulla serie.",
                   style="Nota.TLabel").grid(row=2, column=0, sticky='w', pady=(6, 0))
         _, self.esito_val_corpo, self.esito_val_avvisi = self._riquadro_esito(p, "Esito")
-        self._piede(p, 'validazione', "Valida i dati  →", self.esegui_validazione)
+        self._piede(p, 'validazione', "Valida i dati  →", self.esegui_validazione, aiuto='btn_valida')
 
     def _pagina_soglia(self, p):
         self._titolo(p, "Soglia e colmi",
@@ -633,7 +1002,7 @@ class App:
                   style="Nota.TLabel", justify='left').grid(row=0, column=2, sticky='w')
         _, self.esito_soglia_corpo, self.esito_soglia_avvisi = self._riquadro_esito(p, "Diagnostica")
         _, self.btn_diag = self._piede(p, 'soglia', "Esegui la diagnostica  →",
-                                       self.esegui_diagnostica, 'disabled')
+                                       self.esegui_diagnostica, 'disabled', aiuto='btn_diag')
 
     def _pagina_estremi(self, p):
         self._titolo(p, "Analisi degli estremi",
@@ -643,10 +1012,14 @@ class App:
         r = ttk.LabelFrame(riga, text="  Impostazioni  ", padding=(14, 8)); r.pack(side='left', fill='y', padx=(0, 10))
         self._campo(r, 'tempi_ritorno', "Tempi di ritorno (anni)", "1,2,5,10,20,50,100,200", 0, 0, 26)
         f = ttk.Frame(r); f.grid(row=1, column=0, sticky='w', pady=4)
-        ttk.Label(f, text="Calibrazione dell'hindcast").pack(anchor='w')
+        testa = ttk.Frame(f); testa.pack(anchor='w')
+        lab = ttk.Label(testa, text="Calibrazione dell'hindcast"); lab.pack(side='left')
+        ic = self._icona(testa, 'metodo'); ic.pack(side='left')
         self.metodo = tk.StringVar(value='qmap')
-        ttk.Combobox(f, textvariable=self.metodo, width=14, state='readonly',
-                     values=('qmap', 'picchi', 'lineare', 'nessuna')).pack(anchor='w', pady=(2, 0))
+        cb = ttk.Combobox(f, textvariable=self.metodo, width=14, state='readonly',
+                          values=('qmap', 'picchi', 'lineare', 'nessuna'))
+        cb.pack(anchor='w', pady=(2, 0))
+        self._aiuto('metodo', lab, cb, ic)
         ttk.Label(r, text="qmap = quantile mapping (consigliato)\nsoglia u e separazione: pagina Soglia",
                   style="Nota.TLabel", justify='left').grid(row=2, column=0, sticky='w')
         ris = ttk.LabelFrame(riga, text="  Risultato  ", padding=(18, 8)); ris.pack(side='left', fill='both', expand=True)
@@ -660,8 +1033,10 @@ class App:
                                    font=(CARATTERE, 9), padx=8, pady=5, justify='left', wraplength=560)
         self.riquadro_livelli = self._riquadro(p, "Livelli di ritorno", pady=(10, 0))
         ttk.Label(self.riquadro_livelli, text="-", style="Nota.TLabel").grid(row=0, column=0)
-        f, self.btn_an = self._piede(p, 'estremi', "Esegui l'analisi  →", self.esegui_analisi, 'disabled')
-        ttk.Button(f, text="Apri cartella risultati", command=self.apri_cartella).pack(side='right', padx=8)
+        f, self.btn_an = self._piede(p, 'estremi', "Esegui l'analisi  →", self.esegui_analisi, 'disabled',
+                                     aiuto='btn_an')
+        b = ttk.Button(f, text="Apri cartella risultati", command=self.apri_cartella); b.pack(side='right', padx=8)
+        self._aiuto('btn_cartella', b)
 
     def _pagina_era5(self, p):
         self._titolo(p, "Scarica ERA5 (facoltativo)",
@@ -672,19 +1047,26 @@ class App:
         self._campo(r, 'era5_anno1', "Anno finale", str(pd.Timestamp.today().year), 0, 1, 10)
         self._campo(r, 'era5_cartella', "Cartella di destinazione - vuoto = cartella del file di misura", "", 1, 0, 60)
         self.predef.pop('era5_anno1', None)          # dipende dalla data: non conta come modifica
-        ttk.Button(r, text="Sfoglia...", command=self.sfoglia_cartella_era5).grid(row=1, column=1, sticky='sw', pady=4)
+        b = ttk.Button(r, text="Sfoglia...", command=self.sfoglia_cartella_era5)
+        b.grid(row=1, column=1, sticky='sw', pady=4)
+        self._aiuto('era5_cartella', b)
         r = self._riquadro(p, "Copernicus CDS")
         f = ttk.Frame(r); f.grid(row=0, column=0, sticky='w', pady=4)
-        ttk.Label(f, text="Token personale CDS - facoltativo, mai salvato nella configurazione").pack(anchor='w')
+        testa = ttk.Frame(f); testa.pack(anchor='w')
+        lab = ttk.Label(testa, text="Token personale CDS - facoltativo, mai salvato nella configurazione")
+        lab.pack(side='left')
+        ic = self._icona(testa, 'cds_key'); ic.pack(side='left')
         e = ttk.Entry(f, width=60, show='*'); e.pack(anchor='w', pady=(2, 0))
+        self._aiuto('cds_key', lab, e, ic)
         self.w['cds_key'] = e
         ttk.Label(r, text="Vuoto = si usa il file .cdsapirc della cartella utente. Prima del primo download "
                   "accettare la licenza del dataset ERA5 single levels sul sito Copernicus.",
                   style="Nota.TLabel", wraplength=760, justify='left').grid(row=1, column=0, sticky='w')
-        f, self.btn_era5 = self._piede(p, 'era5', "Scarica ERA5  →", self.scarica_era5)
+        f, self.btn_era5 = self._piede(p, 'era5', "Scarica ERA5  →", self.scarica_era5, aiuto='btn_era5')
         self.btn_era5_stop = ttk.Button(f, text="Interrompi", state='disabled', command=self.interrompi_era5)
         self.btn_era5_stop.pack(side='right', padx=8)
-        ttk.Button(f, text="Script Python...", command=self.genera_script_era5).pack(side='right')
+        b = ttk.Button(f, text="Script Python...", command=self.genera_script_era5); b.pack(side='right')
+        self._aiuto('btn_stop', self.btn_era5_stop); self._aiuto('btn_script', b)
 
     # ---------------- finestre di dettaglio ----------------
 
@@ -717,23 +1099,26 @@ class App:
             pg = ttk.Frame(pagine)
             w.sezioni[nome] = pg
             ttk.Label(pg, text=nome.replace('  ', ' - ') + (f"   ({rif})" if rif else ""),
-                      style="Sezione.TLabel").grid(row=0, column=0, columnspan=3, sticky='w', pady=(0, 8))
+                      style="Sezione.TLabel").grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 8))
             for i, (k, etic, d) in enumerate(campi, 1):
                 if k.startswith('?'):
-                    self._spunta(pg, k[1:], etic, d, i, 0, 3)
+                    self._spunta(pg, k[1:], etic, d, i, 0, 4)
                     continue
-                ttk.Label(pg, text=etic).grid(row=i, column=0, sticky='w', pady=4, padx=(0, 12))
-                e = ttk.Entry(pg, width=12); e.insert(0, d); e.grid(row=i, column=1, sticky='w')
+                lab = ttk.Label(pg, text=etic); lab.grid(row=i, column=0, sticky='w', pady=4, padx=(0, 4))
+                ic = self._icona(pg, k); ic.grid(row=i, column=1, sticky='w', padx=(0, 10))
+                e = ttk.Entry(pg, width=12); e.insert(0, d); e.grid(row=i, column=2, sticky='w')
                 e.bind('<KeyRelease>', lambda ev: self._aggiorna_badge())
+                self._aiuto(k, lab, e, ic)
                 self.w[k] = e; self.predef[k] = d
                 ttk.Label(pg, text=f"predefinito: {d or 'automatico'}", style="Nota.TLabel").grid(
-                    row=i, column=2, sticky='w', padx=12)
+                    row=i, column=3, sticky='w', padx=12)
             if len(sezioni) > 1:
                 ttk.Radiobutton(elenco, text=nome, variable=sel, value=nome, style="Toggle.TButton",
                                 width=24, command=lambda w=w, n=nome: self._sezione(w, n)).pack(fill='x', pady=2)
         self._sezione(w, sezioni[0][0])
-        ttk.Button(w.piede, text="Ripristina predefiniti",
-                   command=lambda: self.ripristina(chiave)).pack(side='left')
+        b = ttk.Button(w.piede, text="Ripristina predefiniti", command=lambda: self.ripristina(chiave))
+        b.pack(side='left')
+        self._aiuto('btn_ripristina', b)
         w.lbl_mod = ttk.Label(w.piede, text="", style="Modificato.TLabel"); w.lbl_mod.pack(side='left', padx=10)
 
     @staticmethod
@@ -941,22 +1326,14 @@ class App:
         except Exception as e:
             messagebox.showerror("Cartella", str(e))
 
-    def apri_guida(self):
-        base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
-        for c in (os.path.join(os.path.dirname(sys.executable), 'Guida_uso_Validazione_ISPRA_Estremi.md'),
-                  os.path.join(base, 'docs', 'Guida_uso_Validazione_ISPRA_Estremi.md')):
-            if os.path.exists(c):
-                try:
-                    if os.name == 'nt':
-                        os.startfile(c)
-                    else:
-                        import subprocess
-                        subprocess.Popen(['xdg-open', c])
-                    return
-                except Exception:
-                    break
-        messagebox.showinfo("Guida", "La guida d'uso e' il file Guida_uso_Validazione_ISPRA_Estremi.md "
-                            "accanto all'applicazione. La guida interna arriva nella prossima versione.")
+    def apri_guida(self, paragrafo=None):
+        """Guida interna, aperta al paragrafo indicato."""
+        try:
+            if self._guida is None:
+                self._guida = FinestraGuida(self.root)
+            self._guida.mostra(paragrafo)
+        except Exception as ex:
+            messagebox.showerror("Guida", f"Impossibile aprire la guida: {ex}")
 
     # ---------------- lettura parametri ----------------
 
@@ -1317,6 +1694,15 @@ def autotest(percorso, caso=None):
         App._sorgente_era5()
         righe.append("sorgente era5.py incluso")
         r = tk.Tk(); r.withdraw(); App(r); r.update(); r.destroy()
+        a = App(r2 := tk.Tk()); r2.withdraw()
+        a.apri_guida("V5 – Spike"); r2.update()
+        g = a._guida
+        assert g is not None and len(g.titoli) > 40, "guida non caricata"
+        assert g.indice.item(g.indice.selection()[0], 'text') == "V5 – Spike", "paragrafo non trovato"
+        mancano = [k for k in aiuti.AIUTI if not a.registrati.get(k)]
+        assert not mancano, f"voci senza descrizione collegata: {mancano}"
+        righe.append(f"guida interna: {len(g.titoli)} paragrafi; descrizioni collegate: {len(a.registrati)}")
+        r2.destroy()
         righe.append(f"finestra creata, tema {'sv-ttk' if sv_ttk is not None else 'standard'}")
         if sv_ttk is None:
             raise RuntimeError("tema sv-ttk non incluso nell'eseguibile")

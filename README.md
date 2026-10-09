@@ -16,7 +16,7 @@ pip install -r requirements.txt     # solo la prima volta
 python main_gui.py
 ```
 
-I moduli `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py` ed `era5.py` devono stare nella stessa cartella. Flusso obbligato: **1. Valida dati → 2. Diagnostica soglia → 3. Analisi estremi**.
+I moduli `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py`, `era5.py` e `aiuti.py` devono stare nella stessa cartella. Flusso obbligato: **1. Valida dati → 2. Diagnostica soglia → 3. Analisi estremi**.
 
 ## Contenuto
 
@@ -26,6 +26,7 @@ I moduli `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py` ed `era5.py
 | `validazione_ispra.py` | controlli V0-V9, quality flag ESEAS, livelli 0-1-2 |
 | `analisi_estremi.py` | calibrazione, POT/GPD, bootstrap, sensibilità |
 | `era5.py` | download e conversione dell'hindcast ERA5 (pulsante Scarica ERA5 e script generato) |
+| `aiuti.py` | descrizioni di ogni voce dell'interfaccia (passaggio del mouse, F1, appendice della guida) |
 | `distribuzione/` | costruzione dell'applicazione autonoma con PyInstaller |
 | `collaudo/` | collaudi automatici: vanno rilanciati dopo ogni modifica (vedi `collaudo/LEGGIMI.md`) |
 | `docs/Guida_uso_Validazione_ISPRA_Estremi.md` | guida d'uso completa |

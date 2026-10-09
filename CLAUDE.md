@@ -30,7 +30,7 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
 
 | Percorso | Contenuto |
 | --- | --- |
-| `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py`, `era5.py` | i moduli; devono restare nella stessa cartella (la radice) |
+| `main_gui.py`, `validazione_ispra.py`, `analisi_estremi.py`, `era5.py`, `aiuti.py` | i moduli; devono restare nella stessa cartella (la radice). `aiuti.py` è il catalogo delle descrizioni di ogni voce dell'interfaccia |
 | `distribuzione/` | ricetta dell'applicazione autonoma (PyInstaller) e LEGGIMI per l'utente finale |
 | `collaudo/` | collaudi automatici; `mock_tk.py` simula Tkinter |
 | `docs/` | guida d'uso e dossier |
@@ -48,19 +48,21 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
    - `python collaudo_era5.py` (richiede xarray e netCDF4)
    - `python collaudo_gui.py`
    - `python collaudo_siniscola.py <cartella dati>` quando l'utente fornisce i dati di Siniscola.
-3. Se un risultato atteso cambia per una ragione voluta, aggiornare il collaudo **e** spiegare il motivo nel commit e nel CHANGELOG.
-4. Aprire una pull request verso `main` con: cosa cambia, perché, esito dei collaudi, effetti sui risultati di Siniscola se noti.
-5. Alla chiusura di una versione:
+3. Ogni nuovo campo, pulsante o passo dell'interfaccia va descritto in `aiuti.py`, con il paragrafo della guida che lo spiega; poi `python aggiorna_appendice.py` rigenera l'appendice della guida. `collaudo_gui.py` fallisce se una voce non ha descrizione o se l'appendice non è allineata.
+4. Se un risultato atteso cambia per una ragione voluta, aggiornare il collaudo **e** spiegare il motivo nel commit e nel CHANGELOG.
+5. Aprire una pull request verso `main` con: cosa cambia, perché, esito dei collaudi, effetti sui risultati di Siniscola se noti.
+6. Alla chiusura di una versione:
    - aggiornare `VERSIONE` in `main_gui.py` (determina il nome della Release) e `CHANGELOG.md`;
    - aggiornare gli MD5 in `README.md` e nella sezione 7 del dossier;
-   - aggiornare le sezioni 4 e 6 del dossier e, se cambia il comportamento, la guida.
+   - aggiornare le sezioni 4 e 6 del dossier e, se cambia il comportamento, la guida (che è anche la guida interna dell'applicazione);
+   - aggiornare nel progetto Claude la guida e il dossier.
 
 Documentazione e file di servizio possono andare direttamente su `main`.
 
 ## 6. Convenzioni
 
 - Lingua: italiano per codice, commenti, messaggi, documenti e commit.
-- Nel codice Python apostrofo al posto delle lettere accentate (`e'`, `piu'`), come nei moduli esistenti.
+- Nel codice Python apostrofo al posto delle lettere accentate (`e'`, `piu'`), come nei moduli esistenti. I testi di `aiuti.py` sono convertiti in lettere accentate quando vengono mostrati (`aiuti.accenta`).
 - Separatore CSV `;` e decimale `,` per i file prodotti.
 - Versioni numerate `maggiore.minore` (oggi 2.3; anteprime con lettera, es. `2.4a1`, pubblicate come pre-release): minore per correzioni e funzioni compatibili, maggiore se cambiano formati o flusso.
 - Mai committare dati delle stazioni, chiavi CDS o output delle esecuzioni (vedi `.gitignore`).

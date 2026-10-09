@@ -1,6 +1,6 @@
 # Guida all'uso – Validazione ISPRA e analisi degli estremi di moto ondoso
 
-Versione del software 2.3 · redatta il 28 settembre 2026 · aggiornata l'8 ottobre 2026 · Innovazione (Technital)
+Versione del software 2.4 (anteprima 2.4a2) · redatta il 28 settembre 2026 · aggiornata il 9 ottobre 2026 · Innovazione (Technital)
 
 ## 1. A cosa serve e come si usa
 
@@ -10,7 +10,7 @@ Il software trasforma una serie grezza di altezze d'onda significative in stime 
 L'analisi degli estremi parte solo da dati validati
 
  Serie misurata ──┐
-                  ├──> 1. Validazione ──livello 2──> 2. Diagnostica ──> 3. Analisi
+                  ├──> 2. Validazione ──livello 2──> 3. Soglia ──────> 4. Estremi
  Serie hindcast ──┘      (controlli V0-V9)            (scelta soglia u)   (POT e GPD)
   (opzionale)              │        ▲                                        │
                            ▼        │ soglie da ritarare                     ▼
@@ -19,9 +19,26 @@ L'analisi degli estremi parte solo da dati validati
                     CSV livello 1 e 2                                    intervalli e avvisi
 ```
 
-La validazione produce la serie di livello 2 e un registro da leggere prima di proseguire. Se l'esito non convince, si ritarano le soglie dei controlli e si ripete: il pulsante dell'analisi resta disabilitato finché la validazione non è stata eseguita.
+La validazione produce la serie di livello 2 e un registro da leggere prima di proseguire. Se l'esito non convince, si ritarano le soglie dei controlli e si ripete: i passi Soglia ed Estremi restano disabilitati finché la validazione non è stata eseguita.
 
 L'ordine non è una scelta di comodo. Le linee guida ISPRA stabiliscono che i dati di livello 2 si ottengono solo dopo aver completato i controlli di livello 1, mai direttamente dal dato grezzo. Un errore non intercettato in validazione, come un mese di strumento fermo, si propaga intatto fino ai livelli di ritorno.
+
+### La finestra
+
+A sinistra c'è il **percorso**: *1. Dati*, *2. Validazione*, *3. Soglia*, *4. Estremi* e, facoltativo, *Scarica ERA5*. Un clic su un passo ne apre la pagina. Accanto a ogni passo un segno ne indica lo stato: cerchio vuoto da fare, spunta verde fatto, punto esclamativo giallo fatto con avvisi da leggere, croce rossa errore. Sotto compare una sintesi (per esempio la percentuale di dati validi o Hs₁₀₀).
+
+Ogni pagina mostra solo gli **input essenziali**. Le soglie di dettaglio sono nella finestra **Impostazioni avanzate...** in fondo alla pagina, divisa per controllo. Accanto al pulsante è indicato quanti valori sono diversi dai predefiniti, così nessuna modifica resta nascosta; *Ripristina predefiniti* li riporta tutti al valore iniziale. Una casella vuota significa "ricavato dai dati": il valore usato è scritto nel registro.
+
+In basso c'è il **registro**: tutto ciò che il software fa, con i valori ricavati dai dati, gli avvisi e i file prodotti. In alto, **Apri config** e **Salva config** caricano e salvano in un file JSON tutti i campi tranne il token Copernicus.
+
+### Gli aiuti
+
+- **Passando il mouse** su un campo, un pulsante o un passo compare dopo mezzo secondo una descrizione: cos'è, il valore predefinito e il riferimento ISPRA/RON.
+- **L'icona ⓘ** accanto alle voci apre questa guida al paragrafo che le spiega.
+- **F1** apre la guida al paragrafo della voce sotto il mouse; se il mouse non è su una voce, a quello della pagina aperta.
+- **Guida (F1)** in alto apre questa guida dentro l'applicazione, con indice a sinistra e ricerca: *Invio* evidenzia tutte le occorrenze, *Successivo* passa alla seguente.
+
+L'appendice *13. Riferimento dei campi*, in fondo, riporta in una tabella le stesse descrizioni, con i predefiniti.
 
 ## 2. Installazione e avvio
 
@@ -72,7 +89,7 @@ Sono accettati CSV (separatore `;` o `,`, decimale `,` o `.`), XLSX e NetCDF. Le
 | + direzione | onde dal settore di terra, tabella Hs-D, calibrazione per settore (futura) |
 | almeno tre parametri | V6 misure ripetute |
 
-I nomi delle colonne si indicano nella scheda 1, separatamente per misure e hindcast. Una casella vuota significa parametro assente.
+Le colonne vengono **proposte leggendo l'intestazione del file** appena lo si sceglie: si riconoscono nomi comuni come `DATA`, `Timestamp`, `Hs`, `Hm0`, `Tp`, `Tm02`, `Dir` e i nomi grezzi di ERA5 (`valid_time`, `swh`, `pp1d`, `mwp`, `mwd`). La proposta è scritta nel registro e riassunta sotto i file; il pulsante **Colonne...** la mostra e la corregge, separatamente per misure e hindcast. Una colonna già scelta che esiste nel file non viene cambiata. Una casella vuota significa parametro assente.
 
 ### Riferimento orario
 
@@ -80,29 +97,29 @@ Misure e modello devono essere nello stesso fuso. ERA5 è in UTC: se la boa regi
 
 ### Download dell'hindcast ERA5
 
-Il pulsante **Scarica ERA5** della scheda 4 scarica da Copernicus Hs, direzione, Tm e Tp nel punto di griglia della scheda 1 e li salva in `era5_hindcast_point.csv`, con le colonne `DATA`, `Hs`, `Dir`, `Tm`, `Tp`. Al termine il file e i nomi delle colonne vengono impostati da soli nella riga hindcast della scheda 1. Il download gira in background: la finestra resta utilizzabile e il pulsante **Interrompi** lo ferma alla fine del trimestre in corso. Rilanciandolo, i trimestri già scaricati vengono saltati.
+Il pulsante **Scarica ERA5** della pagina omonima scarica da Copernicus Hs, direzione, Tm e Tp nel punto di griglia indicato nella pagina Dati e li salva in `era5_hindcast_point.csv`, con le colonne `DATA`, `Hs`, `Dir`, `Tm`, `Tp`. Al termine il file e i nomi delle colonne dell'hindcast vengono impostati da soli nella pagina Dati. Il download gira in background: la finestra resta utilizzabile e il pulsante **Interrompi** lo ferma alla fine del trimestre in corso. Rilanciandolo, i trimestri già scaricati vengono saltati.
 
-Servono un account Copernicus CDS e la licenza del dataset ERA5 accettata dalla sua pagina. Il token personale si incolla nella scheda 4, dove non viene mai salvato nella configurazione, oppure si scrive nel file `.cdsapirc` della cartella utente. La cartella di destinazione si sceglie nella scheda 4; se vuota, è quella del file di misura.
+Servono un account Copernicus CDS e la licenza del dataset ERA5 accettata dalla sua pagina. Il token personale si incolla nella pagina Scarica ERA5, dove non viene mai salvato nella configurazione, oppure si scrive nel file `.cdsapirc` della cartella utente. Nella stessa pagina si sceglie la cartella di destinazione; se vuota, è quella del file di misura. Il semi-lato del riquadro scaricato è fra le impostazioni avanzate.
 
-Il pulsante **Script ERA5** produce invece `download_era5.py`, con lo stesso codice, per chi preferisce lanciarlo con Python: richiede i pacchetti `cdsapi` (0.7.7 o successivo), `xarray` e `netCDF4`, indicati in testa allo script.
+Il pulsante **Script Python...** produce invece `download_era5.py`, con lo stesso codice, per chi preferisce lanciarlo con Python: richiede i pacchetti `cdsapi` (0.7.7 o successivo), `xarray` e `netCDF4`, indicati in testa allo script.
 
-Lo script usa il nodo più vicino al punto richiesto **fra quelli con dati d'onda**: sulla terraferma le variabili d'onda sono vuote. Il nodo effettivamente usato e la sua distanza sono stampati a video e salvati in `era5_hindcast_point_nodo.txt`; sono quelle le coordinate da riportare nella scheda 1 come punto di griglia.
+Lo script usa il nodo più vicino al punto richiesto **fra quelli con dati d'onda**: sulla terraferma le variabili d'onda sono vuote. Il nodo effettivamente usato e la sua distanza sono stampati a video e salvati in `era5_hindcast_point_nodo.txt`; sono quelle le coordinate da riportare nella pagina Dati come punto di griglia.
 
 L'anno finale deve coprire tutto il periodo di misura. Senza sovrapposizione temporale né la calibrazione né i controlli V3 e V9 sono possibili. Come ordine di grandezza servono almeno un anno di sovrapposizione, inverno compreso, e 20-30 anni di hindcast per stime a 100 anni.
 
-## 4. Scheda 1 – Dati e stazione
+## 4. Pagina Dati e stazione
 
-In questa scheda si dichiara cosa si analizza e dove. Sono informazioni che il software non può ricavare dai dati, e alcune cambiano direttamente l'esito dei controlli.
+In questa pagina si dichiara cosa si analizza e dove. Sono informazioni che il software non può ricavare dai dati, e alcune cambiano direttamente l'esito dei controlli.
 
 | Campo | Cosa inserire | Perché serve, e cosa succede se manca |
 | --- | --- | --- |
 | File misurati | la serie della boa | obbligatorio |
 | File hindcast | la serie di modello nel punto di griglia | senza, V3 non distingue un guasto da una calma reale, V9 e la calibrazione non si eseguono |
-| Colonne | nomi esatti, per misure e hindcast | una casella vuota disattiva i controlli su quel parametro |
+| Colonne | proposte leggendo il file, correggibili con *Colonne...* | una casella vuota disattiva i controlli su quel parametro |
 | Stazione, operatore | nome o codice della boa, chi valida | tracciabilità richiesta da ISPRA; se mancano, V0 lo segnala nel registro |
 | Coordinate stazione | latitudine e longitudine WGS84 | metadato obbligatorio ISO 19115; V0 ne verifica la plausibilità |
-| Fondale | profondità in metri alla boa | impone Hs massima = gamma × fondale; se manca vale solo il limite assoluto della scheda 2 |
-| gamma frangimento | di norma 0,5-0,6 | rapporto fra Hs e fondale al frangimento; da verificare per il sito |
+| Fondale | profondità in metri alla boa | impone Hs massima = gamma × fondale; se manca vale solo il limite assoluto delle impostazioni avanzate della validazione |
+| gamma frangimento (impostazioni avanzate) | di norma 0,5-0,6 | rapporto fra Hs e fondale al frangimento; da verificare per il sito |
 | Tipo serie misurata | strumento o modello | con "modello" i controlli strumentali V3, V4 e V5 vengono saltati |
 | Punto di griglia | coordinate del nodo hindcast | usate per il download ERA5; il limite di frangimento non si applica al modello |
 
@@ -180,7 +197,7 @@ Ogni valore riceve un codice secondo lo schema ESEAS (tabella 3.3 delle linee gu
 
 ## 6. I controlli uno per uno
 
-I controlli girano in una sequenza fissa, che segue quella RON e mette in coda il confronto col riferimento e le lacune. L'ordine conta: un dato scartato da un test porta con sé quella causa anche se fallisce i successivi. Tutte le soglie citate sono modificabili nella scheda 2; i valori fra parentesi sono i predefiniti.
+I controlli girano in una sequenza fissa, che segue quella RON e mette in coda il confronto col riferimento e le lacune. L'ordine conta: un dato scartato da un test porta con sé quella causa anche se fallisce i successivi. Tutte le soglie citate sono modificabili nelle **Impostazioni avanzate** della pagina Validazione, una sezione per controllo; i valori fra parentesi sono i predefiniti.
 
 | Ordine | Controllo | Riferimento | Flag assegnato |
 | --- | --- | --- | --- |
@@ -274,6 +291,10 @@ A valle dei controlli si calcola la completezza come **tempo coperto da dato val
 
 Prima di passare all'analisi vanno letti il registro e il grafico. Rispondono in sequenza a quattro domande: dove sono i problemi, di che tipo, quanto dato resta, e se quello che resta ha una forma credibile.
 
+### Il riquadro Esito
+
+Dopo la validazione la pagina Validazione riassume l'essenziale: record letti e validi al livello 2, Hs massima validata, durata effettiva, tratti di boa a terra esclusi, valori dubbi e righe di hindcast validate. Gli avvisi del registro sono riportati in giallo. Il passo *2. Validazione* mostra la spunta verde se non ci sono avvisi né dubbi, il punto esclamativo giallo altrimenti: non è un errore, ma un invito a leggere il registro.
+
 ### Il registro
 
 È il documento di validazione vero e proprio: intestazione con stazione, operatore, data e parametri, poi l'esito di ogni controllo, il riepilogo dei flag per parametro e la tabella di copertura. Va letto dall'alto, controllo per controllo, e allegato a qualsiasi elaborato che usi i dati. Le righe che iniziano con **AVVISO** o **ATTENZIONE** richiedono una decisione.
@@ -308,7 +329,7 @@ I nomi iniziano con `validazione_misure_` o `validazione_hindcast_`.
 
 ### Come trattare i dubbi
 
-Apri `livello1_flaggato.csv`, filtra `qc_flag = 3` e leggi `qc_note`: dice quale test li ha segnalati. Per ognuno guarda la serie intorno. Se sono dati buoni, spunta il flag 3 fra quelli ammessi nella scheda 2 e rilancia la validazione; se anche uno solo è un errore, lasciali esclusi. Oggi la scelta vale per tutti i dubbi insieme: la revisione record per record è fra gli sviluppi previsti.
+Apri `livello1_flaggato.csv`, filtra `qc_flag = 3` e leggi `qc_note`: dice quale test li ha segnalati. Per ognuno guarda la serie intorno. Se sono dati buoni, spunta il flag 3 fra quelli ammessi nella pagina Validazione e rilancia la validazione; se anche uno solo è un errore, lasciali esclusi. Oggi la scelta vale per tutti i dubbi insieme: la revisione record per record è fra gli sviluppi previsti.
 
 ## 8. L'analisi degli estremi: i concetti essenziali
 
@@ -389,10 +410,10 @@ Con la soglia scelta in automatico (3,14 m) l'escursione fra le calibrazioni su 
 
 Dopo la validazione si procede in sei passi. I primi due fissano la soglia, gli altri eseguono l'analisi e ne verificano la tenuta.
 
-1. **Lancia la diagnostica di soglia.** Usa la serie validata più lunga, di solito l'hindcast non calibrato. Produce la tabella di soglia, numero di colmi, λ, ξ, σ* e Hs₁₀₀, la soglia suggerita e la sensibilità alla separazione fra 24 e 96 ore.
+1. **Lancia la diagnostica di soglia** dalla pagina Soglia. Usa la serie validata più lunga, di solito l'hindcast non calibrato. Produce la tabella di soglia, numero di colmi, λ, ξ, σ* e Hs₁₀₀, la soglia suggerita e la sensibilità alla separazione fra 24 e 96 ore.
 2. **Controlla la separazione.** Se il numero di colmi cambia molto fra 24 e 72 ore, le mareggiate del sito durano più del valore scelto: aumenta la separazione. Se due mareggiate distinte risultano fuse in una, riducila.
 3. **Lascia vuota la soglia.** L'analisi la sceglie da sé sulla serie già calibrata, che è quella che conta, e dichiara nel log il criterio usato. Imposta un valore a mano solo se hai motivi per farlo, per esempio per confrontare due siti a parità di soglia.
-4. **Esegui l'analisi e leggi il log dall'alto.** L'ordine è: serie usate, controlli sulla calibrazione, parametri ricavati dai dati, colmi e parametri GPD, sensibilità alla calibrazione, livelli di ritorno.
+4. **Esegui l'analisi dalla pagina Estremi e leggi il registro dall'alto.** Il riquadro *Risultato* riassume Hs al tempo di ritorno di riferimento, intervallo, sensibilità alla calibrazione, soglia, metodo e avvisi; sotto ci sono tutti i livelli di ritorno. Nel registro l'ordine è: serie usate, controlli sulla calibrazione, parametri ricavati dai dati, colmi e parametri GPD, sensibilità alla calibrazione, livelli di ritorno.
 5. **Ricontrolla la stabilità.** Nel pannello di stabilità della figura d'analisi la soglia deve cadere dove ξ non oscilla. Un salto vicino alla giunzione della calibrazione è un artefatto, non un fenomeno fisico.
 6. **Verifica l'adattamento.** Nel pannello dei livelli di ritorno i colmi osservati devono stare intorno alla curva GPD, dentro la fascia d'incertezza.
 
@@ -448,11 +469,13 @@ Per Siniscola, con tutti i campi automatici, la soglia scelta è 3,14 m (4,95 co
 
 ### Versione del software
 
-Questa guida descrive la versione 2.3, dell'8 ottobre 2026, che differisce dalla 2.1 del 28 settembre per il download ERA5 e per la forma di applicazione autonoma. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+Questa guida descrive la versione 2.4, in anteprima come 2.4a2 (9 ottobre 2026). Rispetto alla 2.1 del 28 settembre cambiano l'interfaccia, il download ERA5 e la forma di applicazione autonoma; validazione e analisi sono identiche. La versione 2 ha corretto il calcolo della completezza, il gradino all'attacco della coda nel quantile mapping e l'interpolazione delle lacune, che sostituiva dati dubbi. Ha introdotto flag per parametro, verifica dei tratti di boa a terra sul modello, controllo V9 e sensibilità alla calibrazione.
+
+La 2.4 rinnova l'interfaccia: percorso a passi con il loro stato, solo gli input essenziali a vista e le soglie di dettaglio nelle impostazioni avanzate, colonne proposte leggendo i file, riquadri con l'esito di ogni passo, descrizioni al passaggio del mouse, icona ⓘ, tasto F1 e questa guida dentro l'applicazione.
 
 La 2.3 rende il software un'applicazione autonoma per Windows e porta il download ERA5 dentro la finestra (pulsante Scarica ERA5, token facoltativo, download in background); validazione e analisi sono identiche alla 2.1.
 
-La 2.2 aggiorna solo lo script ERA5 della scheda 4: richieste conformi al CDS attuale, risposte compresse, scelta di un nodo con dati d'onda, ripresa dei download. Validazione e analisi sono identiche alla 2.1.
+La 2.2 aggiorna solo lo script ERA5: richieste conformi al CDS attuale, risposte compresse, scelta di un nodo con dati d'onda, ripresa dei download. Validazione e analisi sono identiche alla 2.1.
 
 La 2.1 elimina ogni valore legato a un sito: stagione, soglie di calma e di mare formato, soglia POT, tolleranze e griglie sono ricavate dai dati, e l'Hs massima ammessa passa da 12 a 25 m. Corregge anche la scelta automatica della soglia, che ora segue la definizione di stabilità invece di cercare il tratto più piatto.
 
@@ -473,3 +496,132 @@ Raicich (2002) e ESEAS (2002) per i livelli di qualità; IOC (1992) per il crite
 Per POT, GPD, scelta della soglia e livelli di ritorno il riferimento classico è S. Coles, *An Introduction to Statistical Modeling of Extreme Values*, Springer, 2001.
 
 Queste citazioni bibliografiche, a parte i documenti del progetto, sono riportate a memoria senza accesso a una banca dati: prima di inserirle in un elaborato vanno verificate.
+
+## 13. Riferimento dei campi
+
+Questa appendice è generata dal catalogo degli aiuti dell'applicazione (`aiuti.py`): gli stessi testi compaiono passando il mouse sulle voci. "Automatico" indica un valore ricavato dai dati e dichiarato nel registro.
+
+### Pagina Dati e stazione
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Misure della boa | – | Serie misurata: CSV (separatore ; o , e decimale , o .), XLSX o NetCDF, con date ISO o gg/mm/aaaa. Tempo e Hs sono obbligatori; Tp, Tm e direzione attivano controlli in più. Il file non viene mai modificato (livello 0) e i risultati sono scritti nella sua cartella. | ISPRA 3.2.1 |
+| Hindcast / modello | – | Serie di modello nel punto di griglia, per esempio ERA5 scaricato dalla pagina Scarica ERA5. Viene validata per prima e usata come riferimento: senza, V3 non distingue un guasto da una calma reale, e V9 e la calibrazione non si eseguono. | – |
+| Nome o codice della stazione | – | Compare nel registro e nei grafici. Se manca, V0 lo segnala: la tracciabilità è richiesta dalle linee guida. | ISPRA 3.1.3 |
+| Operatore | – | Chi esegue la validazione. La linea guida chiede di identificarlo; se manca, V0 lo segnala nel registro. | ISPRA 3.1.3 |
+| Tipo di serie | strumento | strumento = boa o altro sensore: si applicano tutti i controlli. modello = serie numerica: V3, V4 e V5 vengono saltati, perché un modello non ha errori di sensore. | – |
+| Latitudine della stazione | – | Gradi decimali WGS84, negativi a sud. Metadato obbligatorio (ISO 19115): V0 ne verifica la plausibilità. | ISPRA 3.1.3 |
+| Longitudine della stazione | – | Gradi decimali WGS84, negativi a ovest. Metadato obbligatorio (ISO 19115): V0 ne verifica la plausibilità. | ISPRA 3.1.3 |
+| Fondale | vuoto = acque profonde | Profondità alla boa in metri. Se indicata, Hs non può superare gamma x fondale (frangimento). Lasciare vuoto in acque profonde: un valore sbagliato taglierebbe proprio le mareggiate più forti. | ISPRA 3.2.2.5 |
+| Latitudine del nodo hindcast | – | Punto di griglia del modello, usato per scaricare ERA5. Dopo il download inserire la latitudine del nodo effettivamente usato, riportata nel registro. | – |
+| Longitudine del nodo hindcast | – | Punto di griglia del modello, usato per scaricare ERA5. Dopo il download inserire la longitudine del nodo effettivamente usato, riportata nel registro. | – |
+| Gamma di frangimento | 0,55 | Rapporto fra Hs e fondale al frangimento, di norma 0,5-0,6. Usato solo se è indicato il fondale. | ISPRA 3.2.2.5 |
+| Colonna tempo delle misure | DATA | Nome della colonna del tempo nel file delle misure. Proposto leggendo l'intestazione del file. Obbligatoria. | – |
+| Colonna Hs delle misure | Hs | Nome della colonna dell'altezza significativa Hs (o Hm0) nel file delle misure. Proposto leggendo l'intestazione del file. Obbligatoria. | – |
+| Colonna Tp delle misure | – | Nome della colonna del periodo di picco Tp nel file delle misure. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+| Colonna Tm delle misure | – | Nome della colonna del periodo medio Tm nel file delle misure. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+| Colonna direzione delle misure | – | Nome della colonna della direzione di provenienza nel file delle misure. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+| Colonna tempo dell'hindcast | DATA | Nome della colonna del tempo nel file dell'hindcast. Proposto leggendo l'intestazione del file. Obbligatoria. | – |
+| Colonna Hs dell'hindcast | Hs | Nome della colonna dell'altezza significativa Hs (o Hm0) nel file dell'hindcast. Proposto leggendo l'intestazione del file. Obbligatoria. | – |
+| Colonna Tp dell'hindcast | Tp | Nome della colonna del periodo di picco Tp nel file dell'hindcast. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+| Colonna Tm dell'hindcast | Tm | Nome della colonna del periodo medio Tm nel file dell'hindcast. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+| Colonna direzione dell'hindcast | Dir | Nome della colonna della direzione di provenienza nel file dell'hindcast. Proposto leggendo l'intestazione del file. Vuoto = parametro assente: i controlli su di esso sono saltati. | – |
+
+### Pagina Validazione
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Flag 1 - valore corretto | ammesso | Valori che hanno superato tutti i controlli. Normalmente sempre ammessi al livello 2. | ISPRA tab. 3.3 |
+| Flag 2 - valore interpolato | ammesso | Singoli dati mancanti ricostruiti per interpolazione lineare (V8). Ammessi di default. | ISPRA tab. 3.3 |
+| Flag 3 - valore dubbio | escluso | Candidati spike, incoerenze con il riferimento, orari non standard. Esclusi di default: ammetterli solo dopo averli verificati sulla serie (livello1_flaggato.csv, colonna qc_note). | ISPRA tab. 3.3 |
+| Flag 5 - valore estremo ma corretto | ammesso | Mai assegnato in automatico: previsto per la revisione manuale dei dubbi. | ISPRA tab. 3.3 |
+| Hs minima | 0,05 | V2: sotto questo valore il dato riceve il flag 8 (fuori range). | ISPRA 3.2.2.5 |
+| Hs massima | 25,0 | V2: limite contro gli errori grossolani (flag 8). Tenerlo ben sopra l'estremo plausibile del sito: avvicinarlo alla Hs attesa taglierebbe le mareggiate da stimare. | ISPRA 3.2.2.5 |
+| Tp minimo | 1,0 | V2: periodo di picco minimo; il flag 8 colpisce solo il Tp, non la Hs. | ISPRA 3.2.2.5 |
+| Tp massimo | 25,0 | V2: periodo di picco massimo; il flag 8 colpisce solo il Tp, non la Hs. | ISPRA 3.2.2.5 |
+| Tm minimo | 1,0 | V2: periodo medio minimo; il flag 8 colpisce solo il Tm, non la Hs. | ISPRA 3.2.2.5 |
+| Tm massimo | 20,0 | V2: periodo medio massimo; il flag 8 colpisce solo il Tm, non la Hs. | ISPRA 3.2.2.5 |
+| Soglia di boa a terra | 0,20 | V3: Hs sotto cui una boa è sospetta di essere ferma o a terra. Conta la persistenza, non il singolo valore. | RON 1.1.2 |
+| Durata minima del tratto | 48 | V3: durata, misurata in tempo, oltre cui un tratto sotto soglia è sospetto. Senza riferimento e con calme estive lunghe conviene 72-96 h. | RON 1.1.2 |
+| Calma secondo il riferimento | vuoto = automatico (Hs attesa alla boa) | V3: soglia assoluta sul riferimento per riconoscere una calma reale. Vuoto (consigliato) = si confronta la Hs attesa alla boa (modello x rapporto tipico misura/modello) con il doppio della soglia di boa a terra. | RON 1.1.2 |
+| Valori uguali consecutivi | 4 | V4: numero di osservazioni identiche che indicano uno strumento bloccato (IOC: 3). Si applica a Hs e Tm, non a Tp e direzione, che sono discreti. | ISPRA 3.2.2.3 |
+| Hs minima per il blocco | 0,30 | V4 si applica solo sopra questa Hs: in mare calmo una Hs arrotondata al centimetro resta ferma in modo normale. | ISPRA 3.2.2.3 |
+| Salto minimo su Hs | 1,0 | V5 RON: scarto dal valore precedente e dal successivo, nello stesso verso, oltre cui il dato è un candidato spike. Deve superare anche lo scarto minimo relativo. | RON 1.1.4 |
+| Salto minimo su Tp | 15,0 | V5 RON: come per Hs, sul periodo di picco. | RON 1.1.4 |
+| Salto minimo su Tm | 10,0 | V5 RON: come per Hs, sul periodo medio. | RON 1.1.4 |
+| Finestra della mediana mobile | 12 | V5: ampiezza in ore della mediana mobile con cui si riconoscono i punti isolati. I colmi di mareggiata hanno vicini elevati e non vengono segnalati. | ISPRA 3.2.2.1 |
+| Soglia in deviazioni robuste | 3,5 | V5: quante deviazioni robuste (MAD della finestra) dalla mediana locale servono per un candidato spike. | ISPRA 3.2.2.1 |
+| Scarto minimo relativo | 0,25 | V5: scarto minimo come frazione del livello locale. Sotto il 25% le oscillazioni sono variabilità di stima di Hs, non spike. | – |
+| Ripidità massima | 0,0625 | V7: limite di 2*pi*Hs/(g*Tp^2), 0,0625 = 1/16. Oltre, la coppia Hs-Tp è dubbia (su una serie di modello solo il Tp). | RON 1.1.3 |
+| Settore di terra: inizio | vuoto = nessun settore | V7: gradi da nord in senso orario. Le direzioni di provenienza nel settore diventano dubbie (solo la direzione, non la Hs). Vuoto = controllo non eseguito. | RON 1.1.3 |
+| Settore di terra: fine | vuoto = nessun settore | V7: gradi da nord in senso orario; il settore può attraversare il nord (es. da 300 a 30). | RON 1.1.3 |
+| Integra le lacune brevi | sì | V8: interpola linearmente i buchi brevi fra due dati validi (flag 2). Le lacune lunghe e i dati scartati non vengono mai sostituiti. | ISPRA 3.2.2.4 |
+| Dati interpolabili al massimo | 1 | V8: numero massimo di dati consecutivi mancanti che si possono interpolare (RON: 1). | ISPRA 3.2.2.4 |
+| Usa il riferimento | sì | Usa l'hindcast validato come riferimento per V3 (calma o guasto) e V9 (confronto). Consigliato. | ISPRA livello 2 |
+| Mare formato secondo il riferimento | vuoto = automatico (75 percentile) | V9: Hs del riferimento oltre cui il mare è formato. Vuoto = 75 percentile del riferimento, dichiarato nel registro. | ISPRA livello 2 |
+| Durata minima dell'incoerenza | 6 | V9: ore in cui la boa resta sotto la soglia di boa a terra mentre il riferimento indica mare formato, perché il tratto sia segnalato (flag 3). | ISPRA livello 2 |
+| Tolleranza di appaiamento | vuoto = automatico (metà passo) | Minuti entro cui una misura si appaia al valore del riferimento. Vuoto = metà del passo del riferimento. | – |
+| Completezza minima | 0,70 | Frazione dell'anno coperta da dato valido perché l'anno sia utilizzabile nella tabella di copertura. | ISPRA 3.2.1 |
+| Stagione energetica | vuoto = automatico (6 mesi più energetici) | Mesi separati da virgola (es. 11,12,1,2,3,4). Vuoto = i sei mesi con Hs media più alta, ricavati dai dati: vale in entrambi gli emisferi. | – |
+
+### Pagina Soglia
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Soglia u | vuoto = automatica (stabilità di xi) | Soglia POT in metri. Vuoto (consigliato) = scelta automatica sulla serie calibrata con il criterio di stabilità di xi, dichiarata nel registro. | – |
+| Separazione fra mareggiate | 48 | Due superamenti più vicini di questo intervallo sono la stessa mareggiata e se ne tiene il colmo. Se il numero di colmi cambia molto fra 24 e 72 h, aumentarla. | – |
+| Colmi all'anno: minimo | 2,0 | Limite inferiore raccomandato del tasso di colmi; fuori, il registro avvisa. | – |
+| Colmi all'anno: massimo | 12,0 | Limite superiore raccomandato del tasso di colmi; fuori, il registro avvisa. | – |
+| xi minimo atteso | -0,30 | Limite inferiore plausibile della forma della GPD per Hs; fuori, il registro avvisa. | – |
+| xi massimo atteso | 0,20 | Limite superiore plausibile della forma della GPD per Hs; fuori, il registro avvisa. | – |
+| Anni minimi | 5 | Sotto questa durata della serie il registro avverte che i tempi di ritorno lunghi sono poco vincolati. | – |
+
+### Pagina Estremi
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Tempi di ritorno | 1; 2; 5; 10; 20; 50; 100; 200 | Anni separati da virgola. Valori più brevi dell'intervallo medio fra due colmi restano vuoti. | – |
+| Calibrazione dell'hindcast | qmap | qmap = quantile mapping (consigliato); picchi = regressione sui colmi appaiati; lineare = regressione su tutte le coppie (solo per confronto: sottostima gli estremi); nessuna = serie più lunga senza calibrazione. | – |
+| Quantile di partenza della coda | 0,95 | Quantile da cui si stima la pendenza della coda del quantile mapping oltre il massimo osservato. | – |
+| Tolleranza di appaiamento | vuoto = automatico (metà passo) | Minuti per appaiare misura e hindcast nella calibrazione. Vuoto = metà del passo dell'hindcast. | – |
+| Finestra per appaiare i colmi | 12 | Ore entro cui si cerca il colmo misurato corrispondente a ogni colmo dell'hindcast. | – |
+| Soglia dei colmi appaiati | vuoto = automatico (95 percentile) | Metri. Vuoto = 95 percentile dell'hindcast nella sovrapposizione. | – |
+| q_tail confrontati | 0,80; 0,90; 0,95 | Valori di q_tail ripetuti nella tabella di sensibilità dei livelli di ritorno. | – |
+| Tempi di ritorno confrontati | 50; 100 | Tempi di ritorno riportati nella tabella di sensibilità alla calibrazione; l'ultimo è confrontato con l'intervallo bootstrap. | – |
+| Ricampionamenti bootstrap | 1000 | Numero di repliche per gli intervalli di confidenza. | – |
+| Livello di confidenza | 0,95 | Livello degli intervalli: 0,95 = 95%. | – |
+| Seme casuale | 42 | Con lo stesso seme il bootstrap dà risultati identici. | – |
+
+### Pagina Scarica ERA5
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Anno iniziale | 1990 | Primo anno da scaricare. Per stime a 100 anni servono 20-30 anni di hindcast. | – |
+| Anno finale | anno in corso | Ultimo anno da scaricare: deve coprire tutto il periodo di misura, altrimenti calibrazione, V3 e V9 sono impossibili. | – |
+| Cartella di destinazione | vuoto = cartella delle misure | Dove salvare i file scaricati e il CSV. Vuoto = cartella del file di misura. | – |
+| Token Copernicus CDS | vuoto = file .cdsapirc | Token personale dalla pagina del profilo CDS. Facoltativo: vuoto = file .cdsapirc della cartella utente. Non viene mai salvato nella configurazione. | – |
+| Semi-lato del riquadro | 0,5 | Gradi attorno al punto da scaricare. Il riquadro deve contenere almeno un nodo con dati d'onda: sulla terraferma sono vuoti. | – |
+
+### Pulsanti e passi
+
+| Voce | Predefinito | Descrizione | Riferimento |
+| --- | --- | --- | --- |
+| Valida i dati | – | Esegue i controlli V0-V9: prima l'hindcast, poi le misure con l'hindcast come riferimento. Scrive registro, grafico e livelli 0, 1 e 2 nella cartella delle misure. | ISPRA 3.2 |
+| Esegui la diagnostica | – | Tabella di stabilità di xi e sigma* al variare della soglia, soglia suggerita e sensibilità alla separazione, sulla serie validata più lunga. | – |
+| Esegui l'analisi | – | POT e GPD sulla serie calibrata: livelli di ritorno, intervalli bootstrap, controlli sulla calibrazione e tabella di sensibilità. | – |
+| Scarica ERA5 | – | Scarica da Copernicus i trimestri mancanti e crea il CSV nel nodo con dati d'onda; al termine imposta file e colonne dell'hindcast. | – |
+| Interrompi | – | Ferma il download alla fine del trimestre in corso; rilanciando si riprende da lì. | – |
+| Script Python | – | Salva download_era5.py: lo stesso download come script, per chi usa Python. | – |
+| Impostazioni avanzate | – | Apre le soglie di dettaglio di questo passo. Accanto è indicato quanti valori sono diversi dai predefiniti. | – |
+| Colonne | – | Mostra e corregge le colonne proposte per ciascun file. | – |
+| Ripristina predefiniti | – | Riporta tutte le voci di questa finestra ai valori predefiniti. | – |
+| Apri config | – | Carica una configurazione salvata: file, colonne, metadati e tutte le soglie. | – |
+| Salva config | – | Salva in un file JSON tutti i campi tranne il token, per ripetere un'analisi identica anche a distanza di mesi. | – |
+| Guida | – | Apre questa guida. F1 la apre al paragrafo della voce sotto il mouse. | – |
+| Apri cartella risultati | – | Apre la cartella in cui sono stati scritti i risultati. | – |
+| Sfoglia | – | Sceglie il file dal disco; le colonne vengono proposte leggendo l'intestazione. | – |
+| Passo 1 - Dati | – | File, colonne e metadati della stazione. | – |
+| Passo 2 - Validazione | – | Controlli V0-V9 e flag ammessi al livello 2. | – |
+| Passo 3 - Soglia | – | Scelta della soglia POT. Si attiva dopo la validazione. | – |
+| Passo 4 - Estremi | – | Livelli di ritorno e incertezza. Si attiva dopo la validazione. | – |
+| Scarica ERA5 | – | Facoltativo: hindcast di onde da Copernicus. | – |
