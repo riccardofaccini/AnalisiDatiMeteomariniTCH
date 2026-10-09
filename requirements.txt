@@ -2,6 +2,7 @@ numpy
 pandas>=2.0
 scipy
 matplotlib
+sv-ttk       # tema grafico (facoltativo)
 openpyxl     # lettura .xlsx
 xarray       # lettura .nc (facoltativo)
 netCDF4      # lettura .nc (facoltativo)
