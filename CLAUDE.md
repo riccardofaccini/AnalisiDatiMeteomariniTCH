@@ -57,6 +57,14 @@ Queste istruzioni valgono per chiunque lavori sulla repo, Claude compreso. Preva
 
 Documentazione e file di servizio possono andare direttamente su `main`.
 
+**Protezione di `main` su GitHub.** È previsto il ruleset `protezione-main` (Settings → Rules → Rulesets), con stato *Active* e destinazione il branch predefinito. Le regole sono:
+- divieto di cancellare `main` e di forzarne il push;
+- pull request obbligatoria, con 0 approvazioni perché si lavora da soli, e unione *Squash*;
+- controlli obbligatori `collaudi (ubuntu-latest)`, `collaudi (windows-latest)` e `costruzione`, senza obbligo di branch aggiornato;
+- ruolo *Repository admin* nella lista di esenzione (bypass, *Always allow*), per pubblicare la documentazione direttamente.
+
+Finché la repo resta privata su un account GitHub Free, il ruleset **non viene applicato**: GitHub lo applica solo con GitHub Pro o su una repo pubblica. Fino ad allora l'unica garanzia è rispettare questa procedura. Se si rinominano i job dei workflow, aggiornare i nomi dei controlli nel ruleset.
+
 ## 6. Convenzioni
 
 - Lingua: italiano per codice, commenti, messaggi, documenti e commit.
