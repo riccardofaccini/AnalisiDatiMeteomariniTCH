@@ -27,6 +27,8 @@ def main():
            '--name', NOME,
            # sorgente del modulo ERA5: serve al pulsante "Script ERA5"
            '--add-data', f'era5.py{SEP}.',
+           # guida d'uso: mostrata dalla finestra Guida (F1)
+           '--add-data', f'docs/Guida_uso_Validazione_ISPRA_Estremi.md{SEP}docs',
            # librerie caricate in modo dinamico
            '--hidden-import', 'netCDF4', '--hidden-import', 'cftime',
            '--collect-submodules', 'xarray.backends',
